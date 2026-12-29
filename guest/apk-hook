@@ -1,0 +1,3 @@
+#!/bin/sh
+# apk runs this before and after each change.
+[ "$1" != post-commit ] || exec /usr/local/bin/addon packages save

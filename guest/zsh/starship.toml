@@ -1,0 +1,25 @@
+[python]
+disabled = true
+symbol = "👾 "
+pyenv_version_name = true
+
+[golang]
+disabled = false
+format = 'via [🐹 $version](bold cyan) '
+
+[hostname]
+ssh_only = false
+format =  "[🎃 $hostname](bold red) "
+trim_at = ".companyname.com"
+disabled = false
+
+[aws]
+format = "[⛅ $region]($style) "
+style = "bold blue"
+disabled = false
+
+[kubernetes]
+format = ' [⚛️ \($context\)](yellow) [\[$namespace\]](red) '
+disabled = false
+[kubernetes.context_aliases]
+"dev.local.cluster.k8s" = "dev"

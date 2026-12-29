@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>go-workspace</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="resources.css">
+<link rel="stylesheet" href="projects.css">
+<link rel="stylesheet" href="computers.css">
+<link rel="stylesheet" href="files.css">
+</head>
+<body>
+<!-- One icon set: 20 by 20, 1.5 stroke, round ends. -->
+<svg hidden>
+  <symbol id="i-shell" viewBox="0 0 20 20"><path d="M4.5 3.5h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM6 7.5 8.5 10 6 12.5M11 12.5h3"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15ZM2.5 10h15M10 2.5c-4.3 4.2-4.3 10.8 0 15M10 2.5c4.3 4.2 4.3 10.8 0 15"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 20 20"><path d="M4 10h12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+  <symbol id="i-projects" viewBox="0 0 20 20"><path d="m10 3 7 3.5-7 3.5-7-3.5L10 3ZM3 10l7 3.5 7-3.5M3 13.5 10 17l7-3.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 20 20"><rect x="5.5" y="2" width="9" height="16" rx="2.2"/><path d="M8.8 4.4h2.4"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 20 20"><path d="M2.5 8a11 11 0 0 1 15 0M5 11a7.3 7.3 0 0 1 10 0M7.6 13.8a3.6 3.6 0 0 1 4.8 0M10 16.5h.01"/></symbol>
+  <symbol id="i-box" viewBox="0 0 20 20"><path d="m10 2.5 6.5 3.7v7.6L10 17.5l-6.5-3.7V6.2L10 2.5ZM3.5 6.2 10 10l6.5-3.8M10 10v7.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM8 12a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></symbol>
+  <symbol id="i-network" viewBox="0 0 20 20"><path d="M7.5 3h5v4h-5zM2.5 13h5v4h-5zM12.5 13h5v4h-5zM10 7v3M5 13v-3h10v3"/></symbol>
+  <symbol id="i-traffic" viewBox="0 0 20 20"><path d="M6.5 16V4M3.5 7l3-3 3 3M13.5 4v12M10.5 13l3 3 3-3"/></symbol>
+  <symbol id="i-files" viewBox="0 0 20 20"><path d="M7 3h5.5L16 6.5V13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM12 3v4h4M4 7v9a1 1 0 0 0 1 1h7"/></symbol>
+  <symbol id="i-diff" viewBox="0 0 20 20"><path d="M10 3.5v7M6.5 7h7M6.5 15.5h7"/></symbol>
+  <symbol id="i-review" viewBox="0 0 20 20"><path d="M5.5 7v6M5.5 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM5.5 13a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM14.5 13a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM14.5 13V8a2.5 2.5 0 0 0-2.5-2.5H9.5M11.5 3.5l-2 2 2 2"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 20 20"><path d="M6 7v6M6 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM6 13a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM14 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM14 7c0 3-2.5 4-5 4H6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 20 20"><path d="M3 15V5a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 20 20"><path d="M6 3h5.5L15 6.5V16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 3v4h4"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 20 20"><path d="m8 6 4 4-4 4"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM12.5 4v12"/></symbol>
+  <symbol id="i-home" viewBox="0 0 20 20"><path d="M3.5 9 10 3.5 16.5 9v7a.5.5 0 0 1-.5.5h-4V12h-4v4.5H4a.5.5 0 0 1-.5-.5V9Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 20 20"><path d="m12 4.5-5.5 5.5 5.5 5.5"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 20 20"><path d="m8 4.5 5.5 5.5L8 15.5"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3L16 7.5M16 3.5v4h-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 20 20"><path d="M5.5 9h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1ZM7 9V6.5a3 3 0 0 1 6 0V9"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 20 20"><path d="M8.5 7h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM4.5 13h-.2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v.2"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3.5" y="4" width="4.6" height="16" rx="1.2"/><rect x="9.7" y="4" width="4.6" height="10" rx="1.2"/><rect x="15.9" y="4" width="4.6" height="13" rx="1.2"/></symbol>
+  <symbol id="i-resources" viewBox="0 0 20 20"><path d="M4 3h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM10.5 3v14M10.5 10H17M3 12h7.5"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 20 20"><path d="M5 4h10a1 1 0 0 1 1 1v8H4V5a1 1 0 0 1 1-1ZM2 16h16"/></symbol>
+  <symbol id="i-server" viewBox="0 0 20 20"><path d="M4 3.5h12a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM4 10.5h12a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM6 6.5h.01M6 13.5h.01"/></symbol>
+  <symbol id="i-link" viewBox="0 0 20 20"><path d="M8.5 11.5a3 3 0 0 0 4.3 0l2.8-2.8a3 3 0 0 0-4.3-4.3l-.9.9M11.5 8.5a3 3 0 0 0-4.3 0l-2.8 2.8a3 3 0 0 0 4.3 4.3l.9-.9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 20 20"><path stroke-width="2.2" d="M4.5 10h.01M10 10h.01M15.5 10h.01"/></symbol>
+  <symbol id="i-key" viewBox="0 0 20 20"><path d="M7 9.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7ZM9.600 10.5 16 4M13.5 6.5l2 2"/></symbol>
+  <symbol id="i-export" viewBox="0 0 20 20"><path d="M10 12.500V3.500M6.500 7 10 3.500 13.500 7M4 11v4.500a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V11"/></symbol>
+  <symbol id="i-history" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3L4 7.5M4 3.5v4h4M10 7v3.5l2.5 1.5"/></symbol>
+  <symbol id="i-routes" viewBox="0 0 20 20"><path d="M3 10h5l3-5h6M8 10l3 5h6M15 3l2 2-2 2M15 13l2 2-2 2"/></symbol>
+  <symbol id="i-cluster" viewBox="0 0 20 20"><path d="m10 2.5 6.5 3.3v7.9L10 17.5l-6.5-3.8V5.8L10 2.5ZM10 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM10 2.5v5M16.5 13.5l-4.3-2.3M3.5 13.5l4.3-2.3"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 20 20"><path d="M4 16l.8-3.300 8.400-8.400a1.400 1.400 0 0 1 2 0l.5.5a1.400 1.400 0 0 1 0 2L7.300 15.200 4 16ZM11.800 5.700l2.500 2.500"/></symbol>
+  <symbol id="i-find" viewBox="0 0 20 20"><path d="M9 3.500a5.500 5.500 0 1 1 0 11 5.500 5.500 0 0 1 0-11ZM13 13l3.500 3.500"/></symbol>
+  <symbol id="i-pick" viewBox="0 0 20 20"><path d="M8 16H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 4h10a1.500 1.500 0 0 1 1.500 1.500V8M9 8.500l8 3.200-3.500 1.300-1.300 3.500L9 8.500Z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 20 20"><path d="M10 16V4.500M5 9.500l5-5 5 5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 20 20"><path d="M3.5 5.5h13M8 5.5v-2h4v2M5.5 5.5l.7 10a1 1 0 0 0 1 1h5.6a1 1 0 0 0 1-1l.7-10M8.5 8.5v5M11.5 8.5v5"/></symbol>
+</svg>
+
+<header>
+  <div id="brand">go-workspace</div>
+  <div id="strip">
+    <div id="tabs" role="tablist" aria-label="Tabs"></div>
+    <button id="new" class="icon" title="New tab" aria-label="New tab" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-plus"/></svg></button>
+  </div>
+  <h1 id="screen-title" hidden></h1>
+  <select id="which" aria-label="Workspace" title="The workspace that this screen is about" hidden></select>
+  <span class="space"></span>
+  <button id="toggle-side" class="icon" title="Show or hide the side panel" aria-label="Side panel"><svg><use href="#i-panel"/></svg></button>
+</header>
+<div id="menu" role="menu" aria-label="New tab" hidden>
+  <button role="menuitem" id="add"><svg><use href="#i-shell"/></svg><span>New Terminal</span><kbd>⌘T</kbd></button>
+  <button role="menuitem" id="add-local"><svg><use href="#i-laptop"/></svg><span>New Local Terminal<small>Outside the sandbox</small></span><kbd>⇧⌘T</kbd></button>
+  <button role="menuitem" id="browse"><svg><use href="#i-globe"/></svg><span>Browser</span><kbd>⌘B</kbd></button>
+  <button role="menuitem" id="split-right"><svg><use href="#i-panel"/></svg><span>Split right</span><kbd>⌘D</kbd></button>
+  <button role="menuitem" id="split-down"><svg style="rotate: 90deg"><use href="#i-panel"/></svg><span>Split down</span><kbd>⇧⌘D</kbd></button>
+</div>
+
+<main>
+  <nav id="rail" aria-label="Screens">
+    <button class="icon" data-view="desk" title="Workspaces" aria-label="Workspaces"><svg><use href="#i-projects"/></svg></button>
+    <button class="icon" data-view="projects" title="Projects" aria-label="Projects"><svg><use href="#i-board"/></svg></button>
+    <i class="rule"></i>
+    <button class="icon" data-view="addons" title="Containers" aria-label="Containers"><svg><use href="#i-box"/></svg></button>
+    <button class="icon" data-view="network" title="Network" aria-label="Network"><svg><use href="#i-network"/></svg></button>
+    <button class="icon" data-view="wifi" title="WiFi" aria-label="WiFi"><svg><use href="#i-wifi"/></svg></button>
+    <button class="icon" data-view="sandbox" title="Workspace settings" aria-label="Workspace settings"><svg><use href="#i-settings"/></svg></button>
+    <span class="space"></span>
+    <button class="icon" data-view="resources" title="Resources" aria-label="Resources"><svg><use href="#i-resources"/></svg></button>
+    <button class="icon" data-view="computers" title="Remote servers" aria-label="Remote servers"><svg><use href="#i-server"/></svg></button>
+  </nav>
+
+  <div id="desk">
+    <section id="workspaces" aria-label="Workspaces">
+      <div class="head"><h2>Workspaces</h2><button id="new-workspace" class="icon" title="New workspace" aria-label="New workspace" aria-expanded="false"><svg><use href="#i-plus"/></svg></button></div>
+      <form id="create" class="inline" hidden>
+        <label class="field where" hidden><span>On</span><select name="where"></select></label>
+        <input name="name" aria-label="Name of the workspace, or a repository" placeholder="Name or repository" spellcheck="false" autocomplete="off">
+        <button class="primary">Create</button>
+        <p class="note">A separate sandbox with its own projects, containers and network. The address of a repository also clones it.</p>
+        <button type="button" id="from-project">From a project and branch</button>
+      </form>
+      <p id="trouble" class="note bad" role="alert" hidden></p>
+      <ul id="workspace-list"></ul>
+    </section>
+
+    <section id="terminals" aria-label="Terminals and pages">
+      <div id="notice"><p id="message"></p><button id="retry" class="primary">Start Linux</button><button id="compatible" class="link" hidden></button></div>
+    </section>
+
+    <aside id="side" hidden>
+      <nav role="tablist" aria-label="Side panel">
+        <button role="tab" id="show-traffic" class="icon" title="Traffic" aria-label="Traffic" aria-controls="traffic"><svg><use href="#i-traffic"/></svg></button>
+        <button role="tab" id="show-files" class="icon" title="Files" aria-label="Files" aria-controls="files"><svg><use href="#i-files"/></svg></button>
+        <button role="tab" id="show-changes" class="icon" title="Changes" aria-label="Changes" aria-controls="changes"><svg><use href="#i-diff"/></svg><span id="change-count" class="count" hidden></span></button>
+        <button role="tab" id="show-review" class="icon" title="Pull or merge request" aria-label="Pull or merge request" aria-controls="review"><svg><use href="#i-review"/></svg></button>
+        <span class="space"></span>
+        <button id="refresh" class="icon" title="Refresh" aria-label="Refresh"><svg><use href="#i-reload"/></svg></button>
+      </nav>
+      <p id="side-note" class="note" role="status" hidden></p>
+      <div id="traffic" role="tabpanel" aria-labelledby="show-traffic" hidden>
+        <div class="line"><span class="text">Without a rule</span>
+          <span class="segments" id="policy" role="group" aria-label="Connections without a rule"><button type="button" value="allow">Allow</button><button type="button" value="deny">Deny</button></span></div>
+        <div class="line"><p id="totals" class="note text"></p><button id="clear-traffic" class="icon" title="Clear the list" aria-label="Clear the list"><svg><use href="#i-trash"/></svg></button></div>
+        <input id="find" type="search" aria-label="Find a program or host" placeholder="Find a program or host" spellcheck="false" autocomplete="off">
+        <ul id="programs"></ul>
+        <div id="rules-head" class="head" title="Right-click to export the rules"><h2>Rules</h2><button id="new-rule" class="icon" title="Add a rule" aria-label="Add a rule" aria-expanded="false"><svg><use href="#i-plus"/></svg></button></div>
+        <form id="rule" class="inline" hidden>
+          <label class="field"><span>Program</span><input name="app" list="apps" placeholder="Any program" spellcheck="false" autocomplete="off"></label>
+          <label class="field"><span>Host</span><input name="host" placeholder="Any host" spellcheck="false" autocomplete="off"><small>A name, which includes the names below it, an address or a subnet.</small></label>
+          <span class="buttons"><button name="verdict" value="allow">Allow</button><button name="verdict" value="deny">Deny</button></span>
+          <datalist id="apps"></datalist>
+        </form>
+        <p id="rule-note" class="note" role="status"></p>
+        <ul id="rules" class="items plain"></ul>
+      </div>
+      <div id="files" role="tabpanel" aria-labelledby="show-files" hidden>
+        <div class="line"><button id="folder-up" class="icon" title="The folder above" aria-label="The folder above"><svg><use href="#i-up"/></svg></button><span id="folder-name"></span><button id="new-file" class="icon" title="New file or folder" aria-label="New file or folder" aria-haspopup="menu"><svg><use href="#i-plus"/></svg></button></div>
+        <ul class="tree"></ul>
+      </div>
+      <div id="changes" role="tabpanel" aria-labelledby="show-changes" hidden><p class="note"></p><ul class="tree"></ul></div>
+      <div id="review" role="tabpanel" aria-labelledby="show-review" hidden></div>
+    </aside>
+  </div>
+
+  <div id="scoped" hidden>
+    <p id="elsewhere" class="strip" hidden><svg><use href="#i-laptop"/></svg><span></span></p>
+    <div class="strip apply" hidden><p><b>Restart to apply your changes.</b> This closes the tabs of the workspace.</p><button class="primary" form="settings">Restart to apply</button></div>
+    <form id="settings" hidden></form>
+
+    <div id="wifi" class="sheets" hidden>
+      <section data-sheet="networks" data-title="Networks" data-icon="wifi">
+        <div class="head"><h2>Networks nearby</h2><button id="scan" disabled>Scan</button></div>
+        <p id="scan-note" class="note" role="status">Scan to list the networks around you. It takes about 10 seconds.</p>
+        <div id="progress" class="progress" hidden></div>
+        <div id="link" class="box" hidden>
+          <div class="head"><h3 id="link-name"></h3><button id="disconnect">Disconnect</button></div>
+          <p id="link-state" class="note" role="status"></p>
+          <button id="login" class="primary" hidden>Open login page</button>
+        </div>
+        <ul id="networks" class="box"></ul>
+      </section>
+      <section id="known" data-sheet="passwords" data-title="Saved passwords" data-icon="lock">
+        <h2>Saved passwords</h2>
+        <p class="note"></p>
+        <ul class="items plain box"></ul>
+      </section>
+      <section data-sheet="adapter" data-title="Adapter" data-icon="settings">
+        <h2>Adapter</h2>
+        <p class="note">Linux uses its own USB WiFi adapter, apart from the WiFi of this Mac.</p>
+        <div class="box"><label class="option"><span class="text"><span>Attach the USB WiFi adapter</span><small>To this workspace, if it is plugged in. One workspace can use it at a time.</small></span><input type="checkbox" class="switch" name="adapter" form="settings"></label></div>
+      </section>
+    </div>
+
+    <div id="network" class="sheets" hidden>
+      <section data-sheet="access" data-title="Access" data-icon="globe">
+        <h2>Access</h2>
+        <p class="note">What Linux may reach through this Mac. A change needs a restart.</p>
+        <div id="access" class="box choices" role="radiogroup" aria-label="What Linux may reach through this Mac">
+          <label class="option"><input type="radio" name="network" value="open" form="settings"><span class="text"><span>Everything</span><small>Internet, local network and this Mac</small></span></label>
+          <label class="option"><input type="radio" name="network" value="local" form="settings"><span class="text"><span>Internet and chosen subnets</span><small>Only the local subnets that are listed for this Mac under Interfaces</small></span></label>
+          <label class="option"><input type="radio" name="network" value="internet" form="settings"><span class="text"><span>Internet only</span><small>Not the local network, and not this Mac</small></span></label>
+          <label class="option"><input type="radio" name="network" value="none" form="settings"><span class="text"><span>Nothing</span><small>WiFi and the iPhone still work, if they are on</small></span></label>
+        </div>
+      </section>
+      <section data-sheet="interfaces" data-title="Interfaces" data-icon="network">
+        <div class="head"><h2>Interfaces</h2><button id="refresh-network" class="icon" title="Refresh" aria-label="Refresh"><svg><use href="#i-reload"/></svg></button></div>
+        <p id="network-note" class="note" role="status"></p>
+        <form id="paths">
+          <fieldset class="box line"><span class="text"><span>Everything that is not listed</span><small>While WiFi is off, it goes through this Mac.</small></span>
+            <span class="segments"><label><input type="radio" name="rest" value="mac"><span>This Mac</span></label><label><input type="radio" name="rest" value="wifi"><span>WiFi</span></label><label><input type="radio" name="rest" value="phone"><span>iPhone</span></label></span></fieldset>
+          <div class="tabs"></div>
+          <fieldset class="way box" data-tab="mac" data-title="This Mac" data-way="mac" data-link="eth0">
+            <dl></dl>
+            <label class="field"><span>Always through this Mac <small class="found"></small></span><textarea name="mac" rows="3" spellcheck="false" placeholder="192.168.1.0/24"></textarea></label>
+          </fieldset>
+          <fieldset class="way box" data-tab="wifi" data-title="WiFi" data-way="wifi" data-link="wlan0">
+            <dl></dl>
+            <label class="field"><span>Always through WiFi <small class="found"></small></span><textarea name="wifi" rows="3" spellcheck="false" placeholder="10.0.0.0/8&#10;-x 10.1.0.0/16"></textarea></label>
+          </fieldset>
+          <fieldset class="way box" data-tab="phone" data-title="iPhone" data-way="phone" data-link="phone0">
+            <label class="option"><span class="text"><span>Use the iPhone's USB tethering</span><small id="phone-state" role="status"></small></span><input type="checkbox" class="switch" name="phone-on"></label>
+            <dl></dl>
+            <label class="field"><span>Interface of this Mac</span><select name="interface"></select></label>
+            <ul id="mac-links" class="items plain" aria-label="Interfaces of this Mac"></ul>
+            <label class="field"><span>Always through the iPhone <small class="found"></small></span><textarea name="phone" rows="3" spellcheck="false" placeholder="203.0.113.0/24"></textarea></label>
+            <p class="note">Uses the mobile data of the phone, and may cost money. Only public addresses and the phone's own subnet can be reached, and only while it is connected.</p>
+          </fieldset>
+          <p class="note">One address or subnet on each line. Put -x in front to leave one out. You can also paste a whole sshuttle command.</p>
+          <div class="save"><button class="primary" disabled>Save</button><p class="note told" role="status"></p></div>
+        </form>
+      </section>
+      <section data-sheet="names" data-title="Names" data-icon="file">
+        <h2>Names</h2>
+        <form id="servers" class="box">
+          <label class="field"><span>DNS servers</span><input name="dns" placeholder="Automatic" spellcheck="false" autocomplete="off"><small id="servers-now"></small></label>
+          <div class="save"><button class="primary" disabled>Save</button><p class="note told" role="status"></p></div>
+        </form>
+        <form id="names" class="box">
+          <h3>Pinned names</h3>
+          <p class="note">A pinned name always has this address here, also in containers.</p>
+          <ul id="pinned" class="items plain"></ul>
+          <div class="pair">
+            <label class="field"><span>Name</span><input name="host" placeholder="db.example.com" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>Address</span><input name="address" placeholder="192.168.1.20" spellcheck="false" autocomplete="off"></label>
+          </div>
+          <div class="save"><button class="primary">Pin</button><button type="button" id="resolve">Look up</button><p class="note told" role="status"></p></div>
+          <ul id="answers" class="items plain"></ul>
+        </form>
+      </section>
+      <section data-sheet="proxy" data-title="Proxy" data-icon="link">
+        <h2>Proxy</h2>
+        <p class="note">Programs on this Mac can use the network of this workspace, with its rules. It also works for a workspace on another computer.</p>
+        <div class="box"><p>SSH through this workspace, without a server in it:</p>
+          <div class="code"><code id="proxy-ssh"></code><button class="copy icon" title="Copy" aria-label="Copy the command"><svg><use href="#i-copy"/></svg></button></div></div>
+        <div class="box" id="proxy">
+          <label class="option"><span class="text"><span>HTTP and SOCKS proxy</span><small>On a port of 127.0.0.1. All programs on this Mac can then use it.</small></span><input type="checkbox" class="switch"></label>
+          <div class="given" hidden><p>For programs in a Mac terminal:</p><div class="code"><code></code><button class="copy icon" title="Copy" aria-label="Copy the settings"><svg><use href="#i-copy"/></svg></button></div></div>
+          <p class="note" role="status" hidden></p>
+        </div>
+      </section>
+      <section data-sheet="routes" data-title="Routes" data-icon="routes">
+        <h2>Routes</h2>
+        <p id="routes-note" class="note">Start the workspace to see its routes.</p>
+        <div class="box"><table id="routes" hidden><thead><tr><th>Destination</th><th>Interface</th><th>Via</th></tr></thead><tbody></tbody></table></div>
+        <ul id="other-links" class="items plain box" aria-label="Other interfaces"></ul>
+      </section>
+    </div>
+
+    <div id="addons" class="sheets" hidden>
+      <section id="host" data-sheet="host" data-title="Mac terminals" data-icon="shell">
+        <h2>Mac terminals</h2>
+        <p class="note">Which workspace the <code>docker</code> and <code>kubectl</code> commands of this Mac use.</p>
+        <div class="box">
+          <label class="option"><span class="text"><span>Use this workspace</span><small id="host-note" role="status"></small></span><input type="checkbox" class="switch"></label>
+          <ul class="items"></ul>
+        </div>
+        <details>
+          <summary>Differences from Rancher Desktop, Docker Desktop and OrbStack</summary>
+          <ul>
+            <li><code>docker run -v $PWD:/x</code> needs a folder that is shared with the workspace. The app asks you if it is not.</li>
+            <li>Ports of <code>docker run -p</code> open on all addresses of this Mac, if they are free, so other computers in your network can reach them. This also holds for ports that you give as 127.0.0.1. NodePort and LoadBalancer services do not open there: use Forward in the Kubernetes section.</li>
+            <li>Programs that ignore Docker contexts use <code>/var/run/docker.sock</code>, which stays as it is. Give them the DOCKER_HOST line in the Docker section.</li>
+          </ul>
+        </details>
+      </section>
+      <section id="tailscale" data-sheet="tailscale" data-title="Tailscale" data-icon="globe">
+        <h2>Tailscale</h2>
+        <p class="note">Joins this workspace to your tailnet. Everyone there whom its rules allow can then reach the ports of the workspace.</p>
+        <div class="box">
+          <label class="option"><span class="text"><span>Allow Tailscale</span><small role="status"></small></span><input type="checkbox" class="switch"></label>
+          <div class="code" hidden><code>tailscale up</code><button class="copy icon" title="Copy" aria-label="Copy the command"><svg><use href="#i-copy"/></svg></button></div>
+        </div>
+      </section>
+    </div>
+
+    <div id="sandbox" class="sheets" hidden>
+      <section data-sheet="general" data-title="General" data-icon="settings">
+        <h2>General</h2>
+        <div class="box">
+          <div class="option"><span class="text"><span>Linux</span><small id="power-note" role="status"></small></span><button type="button" id="pause" hidden>Pause</button><button type="button" id="power">Start</button></div>
+          <label id="compatibility" class="option" hidden><span class="text"><span>Compatibility mode</span><small>Runs Linux without the hypervisor if there is none. It is slower, and does not isolate Linux programs from Windows. For all workspaces, from their next start.</small></span><input type="checkbox" class="switch"></label>
+          <p class="note">Projects, the home folder /root, Docker and k3s are kept when the workspace stops. Everything else is lost.</p>
+        </div>
+        <div id="delete" class="box danger">
+          <div class="option"><span class="text"><span>Delete this workspace</span><small>With its projects, containers, cluster and snapshots. This cannot be undone.</small></span><button type="button">Delete</button></div>
+        </div>
+      </section>
+      <section id="identity" data-sheet="identity" data-title="Keys and git" data-icon="key">
+        <h2>Your SSH keys and git settings</h2>
+        <p class="note">For cloning, pushing and signing commits.</p>
+        <div class="box">
+          <label class="option"><span class="text"><span>Use them in this workspace</span><small id="identity-note" role="status" hidden></small></span><input type="checkbox" class="switch"></label>
+          <p class="note">Private keys stay on this Mac, in 1Password or another SSH agent, which may ask you each time. While this is on, every program in this workspace can ask to use your keys.</p>
+          <label id="ssh-config" class="option"><span class="text"><span>Copy ~/.ssh/config of this Mac</span><small id="ssh-config-note" role="status"></small></span><input type="checkbox" class="switch"></label>
+        </div>
+      </section>
+      <section id="shares" data-sheet="shares" data-title="Shared folders" data-icon="folder">
+        <div class="head"><h2>Folders of this Mac</h2><button type="button" id="choose-share">Share a folder…</button></div>
+        <p class="note">The workspace finds them under the same path, so <code>docker compose up</code> works in them. Every program in the workspace can change the files here. If a container needs another folder, the app asks you.</p>
+        <ul class="items plain box"></ul>
+        <p class="note" role="status" hidden></p>
+      </section>
+      <section id="copies" data-sheet="snapshots" data-title="Snapshots" data-icon="history">
+        <h2>Snapshots</h2>
+        <p class="note">A snapshot keeps projects, containers and the cluster as they are now. It is made in an instant, and only what changes later takes space. The app takes one itself before the first start after an update, and deletes the one from the update before.</p>
+        <p id="snapshot-total" class="note"></p>
+        <p id="snapshot-note" class="note" role="status"></p>
+        <div class="box">
+          <div id="take" class="ask"><input aria-label="Name of the snapshot" placeholder="Name, such as: before the upgrade" maxlength="100" spellcheck="false" autocomplete="off"><button type="button">Take snapshot</button></div>
+          <ul id="snapshots" class="items plain"></ul>
+        </div>
+        <div class="box">
+          <h3>Duplicate</h3>
+          <p class="note">A new workspace with the same data and settings, which goes its own way from then on.</p>
+          <div id="duplicate" class="ask"><input aria-label="Name of the new workspace" placeholder="Name of the new workspace" maxlength="60" spellcheck="false" autocomplete="off"><button type="button">Duplicate</button></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="projects" class="screen" hidden>
+    <section id="project-side" aria-label="Projects">
+      <div class="head"><h2>Projects</h2><button id="add-project" class="icon" title="Add a project" aria-label="Add a project" aria-expanded="false"><svg><use href="#i-plus"/></svg></button></div>
+      <form id="project-form" class="inline" hidden>
+        <input name="address" aria-label="Repository" placeholder="owner/name or URL" spellcheck="false" autocomplete="off">
+        <button class="primary">Add</button>
+        <p class="note bad" role="alert"></p>
+      </form>
+      <ul id="project-list"></ul>
+      <p id="no-project" class="note" hidden>Add a repository to plan its tasks and to start workspaces from its branches.</p>
+      <div id="found" hidden><h3>Also in your workspaces</h3><ul></ul></div>
+    </section>
+    <section id="project" aria-label="Project" hidden>
+      <div id="project-head">
+        <div><h2 id="project-name"></h2><p id="project-address" class="note"></p><p id="project-facts" class="note"></p></div>
+        <button id="project-sync"></button><button id="project-create" class="primary">New workspace</button>
+      </div>
+      <div id="project-bar">
+        <div id="project-tabs" role="group" aria-label="View"><button data-tab="tasks">Tasks</button><button data-tab="git">Git</button></div>
+        <p id="project-synced" class="note"></p>
+      </div>
+      <div id="project-progress" class="progress" hidden></div>
+      <p id="project-note" class="note" role="status"></p>
+      <div id="board"><div id="milestones" role="group" aria-label="Milestones"></div><div id="columns"></div></div>
+      <div id="git" hidden>
+        <section id="checkouts"><h2>Open in workspaces</h2><ul></ul><p class="note"></p></section>
+        <section id="requests"><h2>Open requests</h2><ul></ul><p class="note"></p></section>
+        <section id="branches"><div class="head"><h2>Branches</h2><input id="branch-filter" aria-label="Find a branch" placeholder="Find a branch" spellcheck="false" autocomplete="off"></div><ul></ul><p class="note"></p></section>
+      </div>
+    </section>
+  </div>
+  <div id="resources" class="screen" hidden>
+    <div id="summary" role="tablist" aria-label="Resources">
+      <button class="sum" id="sum-cpu" role="tab" aria-controls="list-cpu"><span class="name">Processor</span><span class="big"></span><span class="track"><i></i></span><span class="note"></span></button>
+      <button class="sum" id="sum-memory" role="tab" aria-controls="list-memory"><span class="name">Memory</span><span class="big"></span><span class="track"><i></i></span><span class="note"></span></button>
+      <button class="sum" id="sum-disk" role="tab" aria-controls="disk"><span class="name">Disk</span><span class="big"></span><span class="track"><i></i></span><span class="note"></span></button>
+    </div>
+    <section class="list" id="list-cpu" role="tabpanel" aria-labelledby="sum-cpu"><ol></ol><p class="note"></p></section>
+    <section class="list" id="list-memory" role="tabpanel" aria-labelledby="sum-memory" hidden><ol></ol><p class="note"></p></section>
+    <section id="disk" role="tabpanel" aria-labelledby="sum-disk">
+      <div class="head">
+        <h2>Disk space</h2>
+        <ul id="legend" aria-label="Colours"></ul>
+        <button id="rescan" class="icon" title="Measure again" aria-label="Measure again"><svg><use href="#i-reload"/></svg></button>
+      </div>
+      <div id="disk-progress" class="progress" hidden></div>
+      <div id="map" role="group" aria-label="Disk use as areas"></div>
+      <aside>
+        <div id="block" aria-live="polite"></div>
+        <p id="disk-note" class="note" role="status"></p>
+        <div id="mac-disk"><p><b id="free"></b> <span id="used" class="note"></span></p><div id="disk-bar" aria-hidden="true"><i></i><i></i></div></div>
+      </aside>
+    </section>
+  </div>
+
+  <div id="computers" class="screen" hidden><div class="center">
+    <h2 class="title">Remote servers</h2>
+    <p class="note">Work on another machine from here.</p>
+    <div class="head"><h3>This computer</h3></div>
+    <div id="this-computer" class="box computer">
+      <span class="badge"><svg><use href="#i-laptop"/></svg></span>
+      <span class="text"><span><b class="name"></b><span class="tag">This Mac</span></span><small role="status"></small></span>
+      <button id="manage-links">Share…</button>
+    </div>
+    <div class="head"><h3>Servers</h3><button id="add-server"><svg><use href="#i-plus"/></svg>Add server</button></div>
+    <ul id="server-list"></ul>
+    <p id="server-note" class="note" role="status"></p>
+  </div></div>
+</main>
+
+<footer>
+  <button data-view="sandbox" id="state" role="status">Stopped</button>
+  <button data-view="wifi" id="wifi-state"><svg><use href="#i-wifi"/></svg><span></span></button>
+  <button id="phone-link" hidden><svg><use href="#i-phone"/></svg><span></span></button>
+  <button data-view="addons" id="addon-state"><svg><use href="#i-box"/></svg><span></span></button>
+  <button id="snapshot-state" title="Snapshots"><svg><use href="#i-history"/></svg><span>Snapshots</span></button>
+  <span class="space"></span>
+  <button data-view="resources" id="usage" aria-label="Processor and memory use"><span></span></button>
+</footer>
+
+<dialog id="create-dialog" aria-labelledby="create-title"><form method="dialog">
+  <div class="head"><h2 id="create-title">New workspace from a project</h2><button type="button" class="icon close" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <fieldset>
+    <div class="pair">
+      <div class="field"><div class="label"><label for="create-project">Project</label><button type="button" class="icon add-project" title="Add a project" aria-label="Add a project"><svg><use href="#i-plus"/></svg></button></div><select id="create-project" name="project"></select></div>
+      <div class="field"><div class="label"><label for="create-where">Run in</label></div><select id="create-where" name="where"></select></div>
+    </div>
+    <div class="add" hidden><input name="address" aria-label="Repository to add" placeholder="owner/name or URL" spellcheck="false" autocomplete="off"><button type="button">Add</button></div>
+    <div class="branch">
+      <div class="label"><label for="create-branch">Branch</label><label class="from" hidden>starts from <select name="base"></select></label></div>
+      <input id="create-branch" name="branch" placeholder="Branch, new or existing, task, or #123" spellcheck="false" autocomplete="off">
+      <ul id="branch-matches" hidden></ul>
+      <p class="note branch-note"></p>
+    </div>
+    <label class="field fresh"><span>Name of the workspace</span><input name="title" maxlength="60" spellcheck="false" autocomplete="off"></label>
+    <details>
+      <summary>More settings</summary>
+      <div>
+        <label class="field fresh"><span>What it may reach through this Mac</span><select name="network"><option value="open">Internet, local network and this Mac</option><option value="internet">Internet only</option></select></label>
+        <label class="row fresh"><input type="checkbox" name="keys"> Use my SSH keys and git settings</label>
+        <label class="field"><span>Run in its first shell, such as an agent</span><input name="command" placeholder="Nothing" spellcheck="false" autocomplete="off"></label>
+      </div>
+    </details>
+  </fieldset>
+  <div class="progress" hidden></div>
+  <p class="note step" role="status"></p>
+  <p class="error" role="alert"></p>
+  <fieldset class="actions"><label class="row"><input type="checkbox" name="more"> Create more</label><span class="space"></span><button type="submit" class="primary">Create<kbd>⌘ Return</kbd></button></fieldset>
+</form></dialog>
+
+<dialog id="share-dialog" aria-labelledby="share-title"><form method="dialog">
+  <div class="head"><h2 id="share-title">Share this computer</h2><button type="button" class="icon close" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p class="warning">Anyone with the link can use the workspaces on this computer, with a shell in each, until you revoke it.</p>
+  <p class="tally note" role="status"></p>
+  <fieldset class="new-link">
+    <div class="field"><span>Who will open the link</span>
+      <span class="segments wide"><label><input type="radio" name="who" value="other" checked><span>Another device</span></label><label><input type="radio" name="who" value="this"><span>This computer</span></label><label><input type="radio" name="who" value="custom"><span>Custom address</span></label></span>
+      <small class="who-note"></small></div>
+    <div class="field address"><label for="share-address">Address</label><span class="add"><select id="share-address" name="address"></select><button type="button" class="icon again" title="Look for addresses again" aria-label="Look for addresses again"><svg><use href="#i-reload"/></svg></button></span></div>
+    <label class="field custom" hidden><span>Address</span><input name="custom" placeholder="mac.example.com or 203.0.113.5:47600" spellcheck="false" autocomplete="off"></label>
+    <button type="submit" class="primary create"><svg><use href="#i-link"/></svg>Create link</button>
+  </fieldset>
+  <div class="made" hidden>
+    <div class="field"><span>Access link</span><div class="code"><code></code><button type="button" class="copy icon" title="Copy" aria-label="Copy the access link"><svg><use href="#i-copy"/></svg></button></div><small>Paste this into Add server in go-workspace on the other Mac. It is shown only now.</small></div>
+  </div>
+  <p class="error" role="alert"></p>
+  <div class="active"><h3>Active links</h3><ul class="items plain"></ul><p class="note">With Terminal on, whoever has that link can do everything on this Mac that you can, outside the sandboxes too.</p></div>
+  <p class="note">The other Mac connects straight to this app, encrypted, on a port of its own. It works while go-workspace runs here.</p>
+  <div class="actions"><span class="shown-as note">Shown to others as <b></b> · <button type="button" class="link">Edit</button></span><span class="rename" hidden><input name="computer" aria-label="Name of this computer" maxlength="63" spellcheck="false" autocomplete="off"><button type="button">Save</button></span><span class="space"></span><button type="button" class="close">Done</button></div>
+</form></dialog>
+
+<dialog id="server-dialog" aria-labelledby="server-title"><form method="dialog">
+  <div class="head"><h2 id="server-title">Add server</h2><button type="button" class="icon close" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p class="note">On the other Mac, open Remote servers in go-workspace, choose Share, and create a link.</p>
+  <fieldset>
+    <label class="field"><span>Access link</span><textarea name="link" rows="3" placeholder="go-workspace://pair?code=…" spellcheck="false" autocomplete="off"></textarea></label>
+    <label class="field"><span>Name</span><input name="title" maxlength="63" placeholder="As the other Mac calls itself" spellcheck="false" autocomplete="off"></label>
+  </fieldset>
+  <p class="error" role="alert"></p>
+  <div class="actions"><span class="space"></span><button type="button" class="close">Cancel</button><button type="submit" class="primary">Add server</button></div>
+</form></dialog>
+
+<dialog id="task-dialog" aria-label="Task"><form method="dialog">
+  <div class="head"><h2></h2><button type="button" class="icon close" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <label class="field"><span>Title</span><input name="title" maxlength="300" autocomplete="off"></label>
+  <label class="field"><span>Notes</span><textarea name="notes" maxlength="20000"></textarea></label>
+  <div class="pair"><label class="field"><span>State</span><select name="state"></select></label><label class="field"><span>Milestone</span><select name="milestone"></select></label></div>
+  <div class="linked"><p class="note"></p><button type="button" class="publish"></button><button type="button" class="visit">Show issue</button></div>
+  <p class="error" role="alert"></p>
+  <div class="actions"><button type="button" class="delete">Delete</button><span class="space"></span><button type="button" class="work">Start work</button><button type="submit" class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="milestone-dialog" aria-label="Milestone"><form method="dialog">
+  <div class="head"><h2></h2><button type="button" class="icon close" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="pair"><label class="field"><span>Name</span><input name="title" maxlength="100" autocomplete="off"></label><label class="field"><span>Due</span><input type="date" name="due"></label></div>
+  <p class="error" role="alert"></p>
+  <div class="actions"><button type="button" class="delete">Delete</button><span class="space"></span><button type="submit" class="primary">Save</button></div>
+</form></dialog>
+
+<template id="clone">
+  <form class="inline clone">
+    <input name="value" spellcheck="false" autocomplete="off">
+    <button class="primary"></button>
+    <p class="note" role="status" hidden></p>
+    <button type="button" class="with-keys" hidden>Use my SSH keys</button>
+    <div class="progress" hidden></div>
+  </form>
+</template>
+
+<template id="addon">
+  <section class="addon">
+    <div class="head">
+      <h2></h2>
+      <span class="buttons">
+        <button class="remove icon" hidden><svg><use href="#i-trash"/></svg></button>
+        <button class="toggle" disabled>Install</button>
+      </span>
+    </div>
+    <p class="note" role="status"></p>
+    <div class="progress" hidden></div>
+    <div class="tabs"></div>
+    <div class="box" data-tab="list"><ul class="items"></ul><p class="none note"></p></div>
+    <div class="box ports" data-tab="ports" data-title="Ports">
+      <p class="note" role="status"></p>
+      <ul class="items plain forwards"></ul>
+      <ul class="items plain targets"></ul>
+    </div>
+    <div class="box" data-tab="options" data-title="Settings">
+      <label class="option auto"><span class="text"><span></span></span><input type="checkbox" class="switch"></label>
+      <div class="version" hidden>
+        <label class="field"><span>Version</span><select></select></label>
+        <button disabled>Change</button>
+        <p class="note" role="status"></p>
+      </div>
+      <form class="config" hidden>
+        <label class="field"><span>Docker daemon configuration (daemon.json)</span><textarea rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="{}"></textarea></label>
+        <p class="note">Useful keys: <code>registry-mirrors</code>, <code>insecure-registries</code>, <code>log-opts</code>, <code>default-address-pools</code>, <code>dns</code>. Empty means Docker's defaults.</p>
+        <p class="problem note bad" role="alert" hidden></p>
+        <div class="save"><button class="primary">Save</button><button type="button" class="restore" hidden>Use the last one that worked</button><span class="note result" role="status"></span></div>
+      </form>
+    </div>
+    <div class="box mac" data-tab="mac" data-title="Connect">
+      <label class="option access"><span class="text"><span></span><small></small></span><input type="checkbox" class="switch"></label>
+      <p class="note">Use it from a Mac terminal:</p>
+      <div class="code"><code></code><button class="copy icon" title="Copy" aria-label="Copy the command"><svg><use href="#i-copy"/></svg></button></div>
+    </div>
+  </section>
+</template>
+
+<template id="browser">
+  <div class="browser">
+    <form class="bar">
+      <button type="button" class="back icon" title="Back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+      <button type="button" class="forward icon" title="Forward" aria-label="Forward"><svg><use href="#i-forward"/></svg></button>
+      <button type="button" class="reload icon"><svg><use/></svg></button>
+      <input name="address" aria-label="Address" placeholder="Web address, or the path of a file" spellcheck="false" autocomplete="off" list="addresses">
+      <span class="via" title="The network that pages load from"></span>
+      <span class="sizes" role="group" aria-label="Zoom">
+        <button type="button" class="smaller icon" title="Zoom out" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button>
+        <button type="button" class="zoom" title="Actual size">100%</button>
+        <button type="button" class="larger icon" title="Zoom in" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
+      </span>
+      <button type="button" class="pick-one icon" title="Pick a part of the page, to give it to an agent" aria-label="Pick a part of the page"><svg><use href="#i-pick"/></svg></button>
+      <button type="button" class="more icon" title="More" aria-label="More" aria-haspopup="menu"><svg><use href="#i-more"/></svg></button>
+    </form>
+    <form class="finder bar" hidden>
+      <input name="text" aria-label="Find in the page" placeholder="Find in the page" spellcheck="false" autocomplete="off">
+      <span class="note" role="status"></span>
+      <button type="button" class="previous icon" title="Previous" aria-label="Previous"><svg style="rotate: 180deg"><use href="#i-chevron"/></svg></button>
+      <button class="next icon" title="Next" aria-label="Next"><svg><use href="#i-chevron"/></svg></button>
+      <button type="button" class="done icon" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </form>
+    <p class="told note" role="status" hidden></p>
+    <div class="page"><div class="empty"><p class="trouble"></p><ul class="servers"></ul></div></div>
+  </div>
+</template>
+
+<template id="diff">
+  <div class="doc"><div class="bar"><span class="path"></span></div><div class="lines"><pre class="body"></pre></div></div>
+</template>
+
+<template id="doc">
+  <div class="doc">
+    <div class="bar">
+      <span class="path"></span><span class="state note" role="status"></span><span class="choices"></span>
+      <span class="space"></span>
+      <button type="button" class="save primary" title="Save (⌘S)" hidden>Save</button>
+      <span class="segments modes" role="group" aria-label="Show" hidden><button type="button" value="view">Preview</button><button type="button" value="both">Both</button><button type="button" value="edit">Edit</button></span>
+    </div>
+    <div class="sides"><div class="code-box" hidden></div><div class="view" hidden></div></div>
+  </div>
+</template>
+
+<dialog id="quick" aria-label="Open a file"><input type="search" aria-label="Name of the file" placeholder="Open a file by its name" spellcheck="false" autocomplete="off"><ul role="listbox" aria-label="Files"></ul><p class="note" role="status"></p></dialog>
+<datalist id="addresses"></datalist>
+
+<template id="join">
+  <li class="join">
+    <form>
+      <p class="problem note" hidden></p>
+      <label class="password field"><span>Password</span><input name="password" type="password" autocomplete="off" spellcheck="false"></label>
+      <label class="row remember"><input type="checkbox" name="remember" checked> Save in the Keychain</label>
+      <p class="saved note">The saved password will be used. <button type="button" class="link">Forget it</button></p>
+      <p class="open note">This network has no password. Others nearby can read traffic that is not encrypted.</p>
+      <button class="primary connect">Connect</button>
+    </form>
+  </li>
+</template>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+#
+# go-workspace: boot a gvx Linux guest with a USB WiFi adapter. No cgo, no Docker.
+# Everything the guest needs ends up in ./linux.
+version: '3'
+
+set: [errexit, nounset, pipefail]
+
+env:
+  CGO_ENABLED: '0'
+
+vars:
+  ALPINE: 3.25.1
+  ALPINE_SHA256: ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964
+  ALPINE_X86_SHA256: b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53
+  FIRMWARE_SHA256: a72da690597bfa99d8eb6fc2ab090d18d8ad92ac2befd35db1c9e3662d8d8418
+  LICENCE_SHA256: a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e
+  APP: build/go-workspace.app
+  FIRMWARE_URL: https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main
+
+tasks:
+  default:
+    desc: List the tasks
+    silent: true
+    cmd: task --list
+
+  build:
+    desc: Build and sign ./go-workspace and the guest image in ./linux
+    deps: [host, image]
+
+  host:
+    desc: Build and sign the macOS binary
+    run: once # both build and packages need it
+    sources: ['{cmd,internal}/**/*.go', '**/*.s', go.mod, go.sum, entitlements.plist, internal/**/*.bin]
+    generates: [go-workspace]
+    cmds:
+      # Build to a new inode: macOS caches the signature of a replaced file.
+      - go build -trimpath -o go-workspace.tmp ./cmd/go-workspace
+      - codesign --sign - --entitlements entitlements.plist --force go-workspace.tmp
+      - mv -f go-workspace.tmp go-workspace
+
+  image:
+    desc: Build the guest image linux/image.tar from the Dockerfile, inside a guest of our own
+    deps: [host, fetch]
+    sources: [Dockerfile, .dockerignore, apk.list, 'guest/**/*', '{cmd,internal}/**/*.go', go.mod, go.sum, internal/**/*.bin, Taskfile.yml]
+    generates: [linux/image.tar]
+    cmds:
+      - GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o linux/src/wifi ./cmd/wifi
+      - mkdir -p linux/build
+      - go run ./cmd/mkimage -name go-workspace/base:latest -o linux/build/base.tar -base linux/src/alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
+      - >-
+        ./go-workspace run --usb=none --pull=never --cache-dir linux/build/cache -v "$PWD:/src:ro" -v "$PWD/linux/build:/out" -v layers:/var/lib/containers
+        linux/build/base.tar sh /src/guest/build-image --build-arg ALPINE={{.ALPINE}}
+      # The image has to start, and to have what a workspace needs.
+      - >-
+        ./go-workspace run --nftables --usb=none --net=none --pull=never --cache-dir linux/build/cache linux/build/image.tar
+        sh -euc 'iptables -t nat -L -n >/dev/null; nft list ruleset; wifi help >/dev/null 2>&1; zsh -lic "starship prompt" >/dev/null; claude --version >/dev/null; pi --version >/dev/null; oc version --client >/dev/null; /usr/bin/tailscale version >/dev/null; apk info -v | sort' > linux/packages.txt
+      - chmod 644 linux/build/image.tar
+      - mv -f linux/build/image.tar linux/image.tar
+      - rm -rf linux/build
+
+  fetch:
+    desc: Download the pinned Alpine root filesystem and adapter firmware
+    run: once
+    cmds:
+      - task: fetch:one
+        vars:
+          FILE: alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
+          URL: https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
+          SHA256: '{{.ALPINE_SHA256}}'
+      - task: fetch:one
+        vars:
+          FILE: rtw8822b_fw.bin
+          URL: '{{.FIRMWARE_URL}}/rtw88/rtw8822b_fw.bin'
+          SHA256: '{{.FIRMWARE_SHA256}}'
+      - task: fetch:one
+        vars:
+          FILE: LICENCE.rtlwifi-firmware.txt
+          URL: '{{.FIRMWARE_URL}}/LICENSES/LICENCE.rtlwifi-firmware.txt'
+          SHA256: '{{.LICENCE_SHA256}}'
+
+  fetch:one:
+    internal: true
+    label: fetch {{.FILE}}
+    requires: {vars: [FILE, URL, SHA256]}
+    status:
+      - echo "{{.SHA256}}  linux/src/{{.FILE}}" | shasum -a 256 -c -
+    cmds:
+      - mkdir -p linux/src
+      - curl -sSfL -o "linux/src/{{.FILE}}.tmp" "{{.URL}}"
+      - echo "{{.SHA256}}  linux/src/{{.FILE}}.tmp" | shasum -a 256 -c -
+      - mv "linux/src/{{.FILE}}.tmp" "linux/src/{{.FILE}}"
+
+  app:
+    desc: Build build/go-workspace.app, the Mac app (all parts inside)
+    deps: [build, app:icon]
+    vars: {STAGE: build/stage/go-workspace.app}
+    cmds:
+      - rm -rf {{.STAGE}}
+      - mkdir -p {{.STAGE}}/Contents/{MacOS,Helpers,Resources/linux}
+      # purego is Wails' experimental cgo-free backend. To use the cgo one,
+      # drop the tag and set CGO_ENABLED=1.
+      - cd app && go build -tags production,purego -trimpath -ldflags='-s -w' -o ../{{.STAGE}}/Contents/MacOS/go-workspace .
+      - cp app/Info.plist {{.STAGE}}/Contents/
+      - cp build/icon.icns {{.STAGE}}/Contents/Resources/
+      - cp linux/image.tar {{.STAGE}}/Contents/Resources/linux/
+      - /usr/bin/tmutil addexclusion build linux || true # Time Machine need not keep what a build makes
+      - cp go-workspace {{.STAGE}}/Contents/Helpers/
+      # The helper keeps its own signature: only it needs the hypervisor.
+      - codesign --sign - --force {{.STAGE}}
+      - codesign --verify --strict --deep {{.STAGE}}
+      # Last, and by a rename: an app that runs from here must not lose its helper.
+      - rm -rf {{.APP}}
+      - mv {{.STAGE}} {{.APP}}
+      - 'if pgrep -qf "$PWD/{{.APP}}/Contents/MacOS/"; then echo "go-workspace runs: quit it and open it again to use the new version"; fi'
+
+  dmg:
+    desc: Pack build/go-workspace.app into build/go-workspace.dmg, a drag-to-Applications disk image
+    deps: [app]
+    vars:
+      DMG: build/go-workspace.dmg
+      STAGE: build/dmg
+    cmds:
+      - rm -rf {{.STAGE}} {{.DMG}}
+      - mkdir -p {{.STAGE}}
+      # ditto keeps the signatures, extended attributes and symlinks intact.
+      - ditto {{.APP}} {{.STAGE}}/go-workspace.app
+      - ln -s /Applications {{.STAGE}}/Applications
+      - hdiutil create -quiet -volname go-workspace -srcfolder {{.STAGE}} -fs HFS+ -format UDZO -ov {{.DMG}}
+      - rm -rf {{.STAGE}}
+      - hdiutil verify -quiet {{.DMG}}
+      - codesign --sign - --force {{.DMG}}
+      - 'echo "{{.DMG}}: $(du -h {{.DMG}} | cut -f1)"'
+
+  server:
+    desc: Pack the server for Linux machines into build/go-workspace-server-linux-*.tar.gz (task server -- arm64, or amd64)
+    vars:
+      GOARCH: '{{.CLI_ARGS | default "amd64"}}'
+      MACHINE: '{{if eq .GOARCH "arm64"}}aarch64{{else}}x86_64{{end}}'
+      SHA256: '{{if eq .GOARCH "arm64"}}{{.ALPINE_SHA256}}{{else}}{{.ALPINE_X86_SHA256}}{{end}}'
+      IMAGE: '{{if eq .GOARCH "arm64"}}linux/image.tar{{else}}linux/image-amd64.tar{{end}}'
+      NAME: go-workspace-server-linux-{{.GOARCH}}
+      STAGE: build/stage/{{.NAME}}
+    preconditions:
+      - {sh: '[ "{{.GOARCH}}" = arm64 ] || [ "{{.GOARCH}}" = amd64 ]', msg: 'Use: task server -- arm64, or amd64'}
+    cmds:
+      - task: fetch
+      - task: fetch:one
+        vars:
+          FILE: alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz
+          URL: https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/{{.MACHINE}}/alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz
+          SHA256: '{{.SHA256}}'
+      - rm -rf {{.STAGE}}
+      - mkdir -p {{.STAGE}}/src/linux/src {{.STAGE}}/linux
+      - GOOS=linux GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o {{.STAGE}}/go-workspace ./cmd/go-workspace
+      - cd app && GOOS=linux GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o ../{{.STAGE}}/go-workspace-server ./server
+      - cp app/server/install.sh app/server/go-workspace.service {{.STAGE}}/
+      - echo {{.MACHINE}} > {{.STAGE}}/ARCH
+      # With an image for this processor the package has it. Else the machine
+      # builds it when the server is installed, from the same Dockerfile.
+      - |
+        if [ -f {{.IMAGE}} ]; then
+          cp {{.IMAGE}} {{.STAGE}}/linux/image.tar
+          rm -r {{.STAGE}}/src
+        else
+          echo {{.ALPINE}} > {{.STAGE}}/ALPINE
+          GOOS=linux GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o {{.STAGE}}/src/linux/src/wifi ./cmd/wifi
+          cp -R Dockerfile .dockerignore apk.list guest {{.STAGE}}/src/
+          cp linux/src/alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz linux/src/rtw8822b_fw.bin linux/src/LICENCE.rtlwifi-firmware.txt {{.STAGE}}/src/linux/src/
+          go run ./cmd/mkimage -name go-workspace/base:latest -arch {{.GOARCH}} -o {{.STAGE}}/base.tar -base linux/src/alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz
+          rmdir {{.STAGE}}/linux
+        fi
+      - COPYFILE_DISABLE=1 tar -czf build/{{.NAME}}.tar.gz --no-xattrs -C build/stage {{.NAME}}
+      - rm -rf {{.STAGE}}
+      - 'ls -lh build/{{.NAME}}.tar.gz'
+
+  windows:
+    desc: Pack the app for Windows into build/go-workspace-windows-*-setup.exe (task windows -- arm64, or amd64)
+    vars:
+      GOARCH: '{{.CLI_ARGS | default "arm64"}}'
+      IMAGE: '{{if eq .GOARCH "arm64"}}linux/image.tar{{else}}linux/image-amd64.tar{{end}}'
+      NAME: go-workspace-windows-{{.GOARCH}}
+      STAGE: build/stage/go-workspace
+    preconditions:
+      - {sh: '[ "{{.GOARCH}}" = arm64 ] || [ "{{.GOARCH}}" = amd64 ]', msg: 'Use: task windows -- arm64, or amd64'}
+      - {sh: '[ -f {{.IMAGE}} ]', msg: '{{.IMAGE}} is missing: task image makes the one for arm64'}
+    cmds:
+      - rm -rf {{.STAGE}} build/{{.NAME}}.zip build/{{.NAME}}-setup.exe
+      - mkdir -p {{.STAGE}}/bin {{.STAGE}}/linux
+      - cd app && go run ./icon 256 > ../build/icon-256.png
+      # The icon and the manifest, which go build takes from this file.
+      - >-
+        cd app && go run github.com/tc-hib/go-winres@v0.3.3 simply --arch {{.GOARCH}} --manifest gui --icon ../build/icon-256.png
+        --file-description go-workspace --product-name go-workspace --original-filename go-workspace.exe
+      - defer: rm -f app/rsrc_windows_*.syso app/installer/rsrc_windows_*.syso
+      - >-
+        cd app/installer && go run github.com/tc-hib/go-winres@v0.3.3 simply --arch {{.GOARCH}} --manifest cli --icon ../../build/icon-256.png
+        --file-description 'go-workspace setup' --product-name go-workspace
+      - cd app && GOOS=windows GOARCH={{.GOARCH}} go build -tags production -trimpath -ldflags='-s -w -H windowsgui' -o ../{{.STAGE}}/go-workspace.exe .
+      - GOOS=windows GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o {{.STAGE}}/bin/go-workspace.exe ./cmd/go-workspace
+      - cd app && GOOS=windows GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o ../{{.STAGE}}/uninstall.exe ./installer
+      - cp {{.IMAGE}} {{.STAGE}}/linux/image.tar
+      - cp app/WINDOWS.txt {{.STAGE}}/README.txt
+      - cd build/stage && zip -qr -1 ../{{.NAME}}.zip go-workspace
+      # The installer is its program with the zip behind it.
+      - cat {{.STAGE}}/uninstall.exe build/{{.NAME}}.zip > build/{{.NAME}}-setup.exe
+      - rm build/{{.NAME}}.zip
+      - rm -rf {{.STAGE}}
+      - 'ls -lh build/{{.NAME}}-setup.exe'
+
+  app:icon:
+    internal: true
+    sources: [app/icon/main.go]
+    generates: [build/icon.icns]
+    cmds:
+      - mkdir -p build/icon.iconset
+      - |
+        cd app
+        for s in 16 32 128 256 512; do
+          go run ./icon $s > ../build/icon.iconset/icon_${s}x${s}.png
+          go run ./icon $((s * 2)) > ../build/icon.iconset/icon_${s}x${s}@2x.png
+        done
+      - iconutil -c icns -o build/icon.icns build/icon.iconset
+
+  test:
+    desc: Vet both targets and run the unit tests (no adapter needed)
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - GOOS=linux GOARCH=arm64 go vet ./cmd/wifi ./internal/usb ./internal/usbfs ./internal/wificli
+      - GOOS=windows GOARCH=arm64 go vet ./cmd/go-workspace
+      - cd app && GOOS=linux GOARCH=amd64 go vet ./server ./internal/remote && GOOS=windows GOARCH=arm64 go vet -tags production . ./internal/{browser,files,guest,keychain,macshell,setup,workspace} ./installer
+      - go test ./...
+      - cd app && go vet -tags production,purego ./... && go test -tags production,purego ./...
+
+  test:live:
+    desc: Start two workspaces and test projects, terminals, isolation and network rules in them (needs the internet)
+    deps: [build]
+    env: {CGO_ENABLED: '0', GO_WORKSPACE_LIVE: '1'}
+    cmds:
+      - go test -count=1 -run TestLive -v ./internal/natwatch
+      - cd app && go test -tags production,purego -count=1 -timeout 30m -p 1 -run TestLive -v ./...
+
+  test:guest:
+    desc: Run the tests of the guest-only code, inside a guest (no adapter needed)
+    deps: [build]
+    cmds:
+      - GOOS=linux GOARCH=arm64 go test -c -o build/wificli.test ./internal/wificli
+      - ./go-workspace run --usb=none --net=none --pull=never --cache-dir linux/cache -v "$PWD/build:/t" linux/image.tar /t/wificli.test
+      # Once more with the network of the Mac, for the routes.
+      - ./go-workspace run --usb=none --pull=never --cache-dir linux/cache -v "$PWD/build:/t" linux/image.tar /t/wificli.test -test.run TestRoutes
+
+  audit:
+    desc: Check the base image's signature and scan the guest image for known vulnerabilities (needs grype)
+    deps: [image]
+    preconditions:
+      - {sh: command -v grype, msg: 'Install the scanner first: brew install grype'}
+    cmds:
+      - task: audit:signature
+      # Fails on a High or Critical vulnerability that has a fix.
+      - grype oci-archive:linux/image.tar --only-fixed --fail-on high
+      - |
+        echo "All findings, with or without a fix, by severity:"
+        grype oci-archive:linux/image.tar -q -o json |
+          jq -r '.matches | group_by(.vulnerability.severity)[] | "  \(.[0].vulnerability.severity) \([.[].vulnerability.id] | unique | length)"'
+
+  audit:signature:
+    internal: true
+    vars:
+      BASE: alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
+      KEY: 0482D84022F52DF1C4E7CD43293ACD0907D9495A # Alpine's release key
+    preconditions:
+      - {sh: command -v gpg, msg: 'Install GnuPG first: brew install gnupg'}
+    cmd: |
+      home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
+      curl -sSfL https://alpinelinux.org/keys/ncopa.asc | gpg --homedir "$home" -q --import
+      curl -sSfL https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/{{.BASE}}.asc |
+        gpg --homedir "$home" --status-fd 1 --verify - linux/src/{{.BASE}} 2>/dev/null | grep -q "VALIDSIG {{.KEY}}"
+      echo "{{.BASE}}: signed by Alpine ({{.KEY}})"
+
+  scan:
+    desc: 'Scan for networks from inside the guest (needs the adapter)'
+    deps: [build]
+    cmd: ./go-workspace scan {{.CLI_ARGS}}
+
+  clean:
+    desc: Remove build output and the guest layer cache (keeps downloads)
+    cmd: rm -rf build go-workspace go-workspace.tmp linux/image.tar linux/cache linux/build linux/src/wifi

@@ -1,0 +1,34 @@
+#!/bin/sh
+# Builds pi (https://github.com/dimetron/pi-go) from its source, into $1.
+#
+# The released program is linked with glibc, because a library for NVIDIA GPUs in
+# it loads others at run time. A workspace has no such GPU. With the variant of
+# that library for systems that cannot load any, pi is one static file, which
+# needs neither glibc nor musl.
+set -eu
+version=0.5.0
+commit=6e87bc899e9837b16bd9cc6db097912b0f4ebd7d # the tag could move
+cuda=github.com/gomlx/compute-cuda
+
+work=$(mktemp -d)
+apk add --no-cache -q --virtual .build-pi go git
+export GOPATH="$work/go" GOCACHE="$work/cache" GOTMPDIR="$work" GOTOOLCHAIN=local GOFLAGS=-modcacherw CGO_ENABLED=0
+git clone -q --depth 1 -b "v$version" -c advice.detachedHead=false https://github.com/dimetron/pi-go "$work/src"
+cd "$work/src"
+[ "$(git rev-parse HEAD)" = "$commit" ] || { echo "pi: v$version is not $commit" >&2; exit 1; }
+
+go mod download $cuda # go.sum has its hash
+cp -R "$(go list -m -f '{{.Dir}}' $cuda)" "$work/cuda"
+rm "$work/cuda/internal/dynlib/dynlib_unix.go"
+sed -i 's/^.*go:build !unix && !windows$/\/\/go:build !windows/' "$work/cuda/internal/dynlib/dynlib_other.go"
+go mod edit -replace "$cuda=$work/cuda"
+
+cli=github.com/dimetron/pi-go/internal/cli
+# Four at a time, so that it fits in the memory of a small server.
+go build -p 4 -trimpath -ldflags "-s -w -X $cli.Version=$version -X $cli.BuildTag=$(echo $commit | cut -c1-7)" -o "$1" ./cmd/pi
+cd /
+rm -rf "$work"
+apk del -q .build-pi
+# A static program names no interpreter.
+! ldd "$1" >/dev/null 2>&1 || { echo "pi is not static" >&2; exit 1; }
+"$1" --version

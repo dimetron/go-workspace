@@ -1,0 +1,8 @@
+# For every zsh. Your own ~/.zshenv comes after it.
+#
+# Without this file zsh asks its questions for new users.
+[[ ! -o interactive || -e ~/.zshrc ]] || print '# Your own zsh settings. They come after those in /etc/zsh/zshrc.' >~/.zshrc
+
+# ~/.local/bin in front and ~/go/bin (go install) at the end, once, for every zsh (also the ones that are not login shells).
+typeset -U path
+path=(~/.local/bin $path ~/go/bin)

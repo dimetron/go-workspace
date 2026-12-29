@@ -1,0 +1,33 @@
+/* Remote servers: this computer, the others, and their dialogs. */
+.center { max-width: 640px; margin: 0 auto; padding: 24px; }
+.center .title { font-size: 20px; }
+.center > .head { margin: 24px 0 8px; }
+.center h3 { color: var(--dim); }
+#add-server { display: flex; align-items: center; gap: 6px; padding-left: 8px; }
+#add-server svg { width: 16px; height: 16px; }
+.computer { display: flex; align-items: center; gap: 12px; }
+.computer > * { margin: 0; }
+.computer + .computer { margin-top: 8px; }
+.computer .text > span { display: flex; align-items: center; gap: 8px; }
+.computer .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.computer .address { user-select: text; -webkit-user-select: text; }
+.computer small.bad { color: var(--bad); white-space: normal; }
+.badge { flex: none; position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--raised); color: var(--dim); }
+.badge .dot { position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border: 2px solid var(--panel); }
+
+.warning { margin: 0; padding: 9px 12px; border-radius: 8px; background: #33291a; color: #ecc67e; }
+.tally.on { color: var(--accent); }
+.wide { margin: 0; width: 100%; }
+#share-dialog form { max-height: calc(100vh - 62px); overflow-y: auto; }
+#share-dialog .add .icon { align-self: center; }
+.create { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; }
+.made .field { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.made .field > * { min-width: 0; }
+.made .code { border: 1px solid var(--line); }
+.made .code + small { margin-top: 2px; }
+.active h3 { color: var(--dim); }
+.active ul { max-height: 170px; overflow-y: auto; }
+.active .on small { color: var(--accent); }
+.active .shell { flex: none; display: flex; align-items: center; gap: 8px; color: var(--dim); }
+.rename { display: flex; gap: 8px; }
+#server-dialog textarea { min-height: 70px; font: 12px/1.5 Menlo, monospace; }

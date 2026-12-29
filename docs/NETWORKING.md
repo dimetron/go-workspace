@@ -1,0 +1,203 @@
+# Networking
+
+The guest has two separate ways out that are easy to confuse:
+
+- **`eth0`** is virtual. It reaches the outside through the Mac's connection.
+- **`wlan0`** is the USB adapter. It exists while `wifi connect` runs, and then
+  takes over the default route.
+
+```
+ guest program
+     │ socket
+ gVisor network stack ── lo 127.0.0.1, eth0 10.0.2.15
+     │ packets, in memory
+ gvx NAT ── 10.0.2.2 the Mac, 10.0.2.3 DNS
+     │ ordinary macOS sockets
+ macOS routing table ── WiFi, Ethernet, VPN
+     │
+ LAN and internet
+
+ after `wifi connect`:
+ gVisor network stack ── wlan0 (TAP) ── wifi connect ── USB adapter ── access point
+```
+
+## Inside the guest
+
+| Address | What it is |
+|---|---|
+| `10.0.2.15/24` | the guest, on `eth0` (MTU 1500) |
+| `10.0.2.2` | the gateway. Connections to it arrive at `127.0.0.1` on the Mac. Also named `host.docker.internal` |
+| `10.0.2.3` | DNS. gvx forwards queries to the Mac's DNS servers |
+| `127.0.0.1` | the guest's own loopback, not the Mac's |
+
+Every guest has the same addresses, and guests cannot see each other. The
+network stack is gVisor's, written in Go, and no interface is created on macOS.
+
+Containers inside the guest get the usual second layer: `dockerd` creates a
+bridge and its own NAT behind `eth0`, and k3s creates pod networks. Workspaces
+have nftables, with a few features missing. In a guest that you start with
+`go-workspace run`, give `--nftables`, or use the legacy iptables commands, as our
+own image does.
+
+## Going out
+
+gvx ends each guest connection itself and opens a normal macOS socket to the
+same destination. That has some effects:
+
+- The LAN and the internet see the Mac, not the guest.
+- The Mac's routes decide the path, so VPN routes on the Mac apply.
+- A guest's connection is accepted only once the Mac's has succeeded, so
+  refused ports and timeouts look right in the guest.
+- TCP, UDP and DNS work. `ping` gets no reply over `eth0`, so do not use it to
+  judge whether that network is up. Over `wlan0` it works.
+
+## Choosing which local subnets work
+
+By default a guest can reach **every** private subnet that the Mac can, and
+services on the Mac that listen only on loopback. To name the ones it may use:
+
+```sh
+go-workspace shell --local-subnet 192.168.1.0/24
+go-workspace run --local-subnet 192.168.1.0/24,10.20.0.0/16 alpine sh
+go-workspace run --local-subnet 192.168.1.10 alpine sh     # one address
+```
+
+| Destination | default | with `--local-subnet` |
+|---|---|---|
+| internet | open | open |
+| named subnets | open | open |
+| other private subnets (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`) | open | closed |
+| the Mac, through `10.0.2.2` | open | closed |
+| link-local and multicast | open | closed |
+
+Notes:
+
+- The Mac's routing table still picks the interface. The flag decides what is
+  allowed, not which way it goes.
+- Write the network address: `192.168.1.0/24`, not `192.168.1.5/24`.
+- Subnets must be private and must not contain the guest's `10.0.2.0/24`, so
+  `10.0.0.0/8` is refused. A LAN that itself uses `10.0.2.0/24` is not
+  reachable from the guest.
+- Tailscale addresses (`100.64.0.0/10`) do not count as private here and stay
+  open. Subnets that Tailscale routes to, such as another `192.168.x.0/24`, do.
+- To close everything local, use `--net=nat,isolate-lan`. To close everything,
+  use `--net=none`, which leaves only loopback.
+
+## Coming in
+
+Nothing on the Mac or the LAN can connect to a guest unless a port is
+published when it starts:
+
+```sh
+go-workspace run -p 127.0.0.1:8080:80 nginx:alpine    # this Mac only
+go-workspace run -p 8080:80 nginx:alpine              # check the address it prints
+go-workspace run --auto-publish docker:dind dockerd   # publish ports as they open
+```
+
+Ports cannot be added with `-p` later, because gvx gives up the right to open
+them before the guest starts. `--auto-publish` uses `127.0.0.1`, or the address in `--auto-publish-addr`; the app sets `0.0.0.0`.
+
+## Modes
+
+| `--net` | Outside access | Used by |
+|---|---|---|
+| `nat` | through the Mac, as above | default, `go-workspace shell` |
+| `none` | none | `go-workspace scan`, `go-workspace info` |
+| `wg` | only through a WireGuard tunnel | gvx feature, not tested here |
+
+## Through the adapter
+
+```sh
+wifi connect NAME                                       # asks for the password
+wifi connect -local 192.168.8.0/24 NAME                 # keep this subnet on the Mac
+```
+
+`wifi connect` joins the network, creates `wlan0` and runs a DHCP client.
+Until it ends:
+
+| Destination | Goes through |
+|---|---|
+| internet, and the WiFi network's own subnet | `wlan0`, or the Mac if the plan says so |
+| addresses listed for "This Mac" or "WiFi" | the way that they are listed for |
+| `10.0.2.0/24`: the Mac and gvx's DNS | `eth0` |
+| DNS | the servers chosen in the app, or else those that the WiFi network names |
+
+The app's **Network** screen has the lists. Each takes one address or subnet per
+line, `-x` to leave one out, comments after `#`, or a whole `sshuttle` command, of
+which it uses the subnets. The more exact entry wins. Changes apply at once,
+without reconnecting. The screen also shows each interface with its addresses and
+counters, the routes, fixed names with their addresses, and which way a name goes.
+
+Containers and pods follow the same routes, because their traffic leaves
+through the guest's. Measured: from a container the first hop is the WiFi
+network's router. When `wifi connect` ends, the old routes and DNS come back.
+Connections that were open do not survive either change. If the guest is
+stopped with `--net=none`, WiFi is its only network.
+
+**Login pages.** After joining, and then regularly, `wifi connect` asks
+`captive.apple.com` for a page with a known answer. Any other answer means that
+a login page is in the way. The app then opens it in a browser tab. While WiFi is
+connected, all connections of the app's browser tabs go out of `wlan0`:
+
+```
+browser tab → 127.0.0.1:random port, password → Unix socket → SOCKS5 in the guest → wlan0
+```
+
+The Mac's own network is not involved, also not for DNS. Without WiFi, a second
+proxy in the guest is used, which follows the guest's routes over `eth0`. It starts
+with the first browser tab or forwarded port.
+
+## Other programs through a workspace
+
+Programs of this computer can use the network of a workspace, here or on another computer, with
+the rules of that workspace. The window has this under Network, Proxy.
+
+```sh
+go-workspace proxy main                   # SOCKS 5 and HTTP on one port of 127.0.0.1
+go-workspace proxy main --off
+ssh -o ProxyCommand='go-workspace proxy work:main %h %p' host   # the workspace as a jump host
+```
+
+`work:main` is the workspace `main` of the computer `work`. The port stays the same and opens again
+with the app. While it is open, any program of this computer can use it. The proxy for ssh needs no
+port. The keys stay with the ssh here: the workspace sees only what ssh has encrypted.
+
+## Through the iPhone
+
+A third interface, `phone0`, leaves through the iPhone's USB tethering. It is
+off by default and saved per workspace: switch it on under Network, Interfaces,
+iPhone. This uses the mobile data of the phone, which may cost money.
+
+```
+ guest program
+     │
+ gVisor network stack ── phone0 10.0.3.15, gateway and DNS 10.0.3.2
+     │ packets, in memory (gvx ExtraLinks)
+ phonelink ── same rules as eth0: program, host, traffic list, pinned names
+     │ sockets bound to the Mac's interface (IP_BOUND_IF)
+ the iPhone's interface, such as en10 ── mobile network
+```
+
+| Address | What it is |
+|---|---|
+| `10.0.3.15/24` | the guest, on `phone0` (MTU 1400) |
+| `10.0.3.2` | the Mac's end. It answers DNS only, and asks the phone's servers |
+
+`eth0` keeps `10.0.2.15` and `wlan0` the adapter, so k3s does not notice. Name
+the addresses that should go through the phone in "Always through the iPhone",
+in the same notation as the other lists, or pick the iPhone for everything that
+is not listed. A change applies at once, also while WiFi is not connected.
+
+Rules to know:
+
+- **Nothing falls back.** If the interface is not there, connections through
+  `phone0` fail. They never leave through WiFi or Ethernet, and names are not
+  answered by the Mac's own DNS either.
+- **The rules still apply.** A deny rule for a program or host stops the
+  connection before it is made. The traffic list shows these with "phone" after
+  the port.
+- **Only public IPv4 addresses**, and the phone's own subnet (172.20.10.0/28)
+  when Access allows the local network. No ping.
+- **Another interface** can be chosen instead of the iPhone's, for example a
+  second Ethernet adapter.
+- The first connection can take 7 to 18 seconds while the phone starts its modem.

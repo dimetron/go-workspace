@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts the Tailscale service with the first command that needs it.
+[ -S /run/tailscale/tailscaled.sock ] && kill -0 "$(cat /run/addon-tailscale.pid 2>/dev/null)" 2>/dev/null || /usr/local/bin/addon tailscale start || exit
+exec /usr/bin/tailscale "$@"

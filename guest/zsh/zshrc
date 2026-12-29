@@ -1,0 +1,25 @@
+# Oh My Zsh, completions and the Starship prompt for shells in a workspace.
+# Your own ~/.zshrc comes after it.
+
+# In the compatibility mode of Windows, starting a program takes 0.2 seconds.
+if [[ -n $GO_WORKSPACE_LIGHT ]]; then
+  source /etc/zsh/light.zsh
+  return
+fi
+
+export ZSH=/usr/share/oh-my-zsh
+ZSH_CACHE_DIR=~/.cache/oh-my-zsh
+ZSH_COMPDUMP=$ZSH_CACHE_DIR/zcompdump
+mkdir -p $ZSH_CACHE_DIR/completions
+ZSH_THEME= # Starship draws the prompt
+DISABLE_AUTO_UPDATE=true
+ZSH_THEME_TERM_TITLE_IDLE=%~ # names the tab; a running command shows itself
+plugins=(git golang docker docker-compose kubectl helm fzf sudo extract jsontools encode64 colored-man-pages aliases)
+source $ZSH/oh-my-zsh.sh
+
+source /etc/zsh/highlighting.zsh
+source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh # must be the last
+
+[[ -e ~/.config/starship.toml ]] || export STARSHIP_CONFIG=/etc/starship.toml
+eval "$(starship init zsh)"

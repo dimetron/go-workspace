@@ -1,0 +1,24 @@
+#!/bin/sh
+# Builds the Dockerfile in /src into /out/image.tar. It runs in a guest that has
+# only Alpine's root filesystem. Its arguments go to buildah.
+set -eu
+# A machine that has just started may have no names yet.
+for wait in 2 5 10 20 0; do
+  apk add --no-cache -q buildah netavark && break
+  [ $wait -gt 0 ] || exit 1
+  echo "Trying again in $wait seconds."
+  sleep $wait
+done
+# Layers are overlays, which cannot be on the overlay that is the root here. They
+# take some GB, so the caller gives a volume. Without one they are in memory.
+mkdir -p /var/lib/containers
+grep -q ' /var/lib/containers ' /proc/mounts || mount -t tmpfs none /var/lib/containers
+export TMPDIR=/var/lib/containers BUILDAH_ISOLATION=chroot STORAGE_DRIVER=overlay
+set -o pipefail
+buildah build --timestamp 0 -t image "$@" /src 2>&1 | tee /tmp/log
+if grep -q "Can't add file" /tmp/log; then # it only warns
+  echo "The image lacks the files above." >&2
+  exit 1
+fi
+rm -f /out/image.tar
+buildah push -q image oci-archive:/out/image.tar:go-workspace/linux:latest

@@ -1,0 +1,15 @@
+[Unit]
+Description=go-workspace: Linux workspaces for the go-workspace app of other computers
+
+[Service]
+ExecStart=%h/.local/lib/go-workspace/go-workspace-server
+Restart=on-failure
+RestartSec=5
+# Only the server gets the signal. It stops the workspaces, which write their
+# data to the disk first.
+KillMode=mixed
+TimeoutStopSec=120
+LimitNOFILE=524288
+
+[Install]
+WantedBy=default.target

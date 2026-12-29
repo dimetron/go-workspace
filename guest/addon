@@ -1,0 +1,543 @@
+#!/bin/bash
+# addon installs and runs Docker, k3s and an image registry inside the sandbox,
+# on demand.
+#
+#	addon status                      print the state of all as JSON
+#	addon docker|k3s start            install if needed, start, wait until ready
+#	addon k3s start VERSION           the same with this release, such as v1.37.4+k3s1
+#	addon k3s reset VERSION           delete the cluster and start a new one with it
+#	addon docker|k3s stop
+#	addon docker|k3s remove           stop, and delete the program and ALL its data
+#	addon docker container start|stop|remove NAME
+#	addon registry start|stop|remove  the registry at localhost:5000; remove deletes its images
+#	addon registry delete NAME:TAG    delete a tag and free its space
+#	addon packages restore            install again what you added with apk
+#	addon tailscale allow | forbid    whether its service may run. It may not by default
+#	addon tailscale start             start its service; restore: only if it was used before
+#	addon halt                        end all containers, before the workspace stops
+#
+# Both use one containerd and its namespace k8s.io, so that an image that Docker
+# builds can run as a pod, and the other way round, without a copy. It keeps its
+# data in the volume of Docker, and runs while one of them does.
+#
+# The registry keeps its images in a volume of its own, /var/lib/registry, which
+# nothing that is done to Docker or k3s touches.
+#
+# The app keeps /var/lib/docker, /var/lib/rancher and the package cache in
+# volumes. Containers run with crun: with runc 1.6, every k3s pod fails,
+# because this kernel refuses the way in which it changes mount propagation.
+# Programs are reinstalled from that cache after a restart.
+set -uo pipefail
+PATH=$PATH:/usr/libexec/cni # where k3s has to find the network plugins
+
+cache=/etc/apk/cache
+log() { echo "/var/log/$1.log"; }
+fail() { echo "addon: $*" >&2; exit 1; }
+marker() { echo "$cache/.addon-$1"; }
+
+engine=/run/containerd/containerd.sock
+store=/var/lib/docker/containerd
+old_k3s=/var/lib/rancher/k3s/agent/containerd # where k3s once kept its images
+
+# Not Alpine's 2.8.3: version 3 can delete a single tag, and its garbage
+# collection keeps the parts of images for several platforms.
+registry_version=3.1.5
+registry=$cache/registry-$registry_version
+images=/var/lib/registry
+
+packages() { case $1 in docker) echo docker docker-cli-compose crun ;; k3s) echo k3s cni-plugins cni-plugin-flannel containerd crun ;; esac; }
+program() { case $1 in docker) echo dockerd ;; k3s) echo k3s ;; esac; }
+other() { [ "$1" = docker ] && echo k3s || echo docker; }
+running() { [ -f "/run/addon-$1.pid" ] && alive "$(cat "/run/addon-$1.pid")"; }
+# alive is false for a zombie too: nothing reaps those here.
+alive() { grep -qs '^State:[[:space:]]*[^Z[:space:]]' "/proc/$1/status"; }
+ready() {
+  case $1 in
+    registry) curl -fs -o /dev/null http://127.0.0.1:5000/v2/ ;;
+    docker) docker info >/dev/null 2>&1 ;;
+    # The database still has the state of the last run, so the node must have
+    # reported since this start. Pods also need the default account.
+    k3s)
+      local at
+      at=$(kubectl get nodes -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].status} {.items[0].status.conditions[?(@.type=="Ready")].lastHeartbeatTime}' 2>/dev/null)
+      [[ $at == "True "* ]] && [ "$(date -u -d "$(tr T ' ' <<<"${at#* }" | tr -d Z)" +%s)" -ge "$(stat -c %Y /run/addon-k3s.pid)" ] &&
+        kubectl get serviceaccount default >/dev/null 2>&1
+      ;;
+  esac
+}
+
+install() {
+  mkdir -p "$cache"
+  if [ "$1" = registry ]; then
+    fetch_registry
+    touch "$(marker registry)"
+    return
+  fi
+  if ! command -v "$(program "$1")" >/dev/null; then
+    # shellcheck disable=SC2046
+    apk add -q $(packages "$1") >"$(log "$1")" 2>&1 ||
+      apk add -q --no-network $(packages "$1") >>"$(log "$1")" 2>&1 ||
+      fail "cannot install $1: $(grep -v '^OK' "$(log "$1")" | tail -1)"
+  fi
+  touch "$(marker "$1")"
+  [ "$1" = k3s ] || return 0
+  # A chosen release takes the place of the packaged one.
+  local chosen; chosen=$(cat "$(marker k3s)")
+  if [ -n "$chosen" ] && [ -x "$cache/k3s-$chosen" ] && [ "$(k3s_version)" != "$chosen" ]; then use_k3s "$chosen"; fi
+  k3s_version >"$(marker k3s)"
+}
+
+fetch_registry() {
+  [ -x "$registry" ] && return
+  local arch=amd64 want=7f3a513972b879e16d3dda6f95699b71504c953f27516894c76c025472c1808b tar=$registry.tar.gz
+  [ "$(uname -m)" = aarch64 ] && arch=arm64 want=05ca795bba490ffa4bd263282f208561432d4476c66282ce33f0e74792f4c8d2
+  curl -fsSL --retry 2 -o "$tar" "https://github.com/distribution/distribution/releases/download/v$registry_version/registry_${registry_version}_linux_$arch.tar.gz" ||
+    { rm -f "$tar"; fail "cannot download the registry"; }
+  [ "$(sha256sum "$tar" | cut -d' ' -f1)" = "$want" ] || { rm -f "$tar"; fail "the registry has a wrong checksum"; }
+  { tar -xzOf "$tar" registry >"$registry.new" && chmod 755 "$registry.new" && mv "$registry.new" "$registry"; } || fail "cannot unpack the registry"
+  rm -f "$tar"
+}
+
+k3s_version() { k3s --version | awk 'NR == 1 {print $3}'; }
+
+# fetch_k3s puts a release in the package cache, once its checksum is right.
+fetch_k3s() {
+  local file=$cache/k3s-$1 name=k3s arch=amd64 want url
+  [ -x "$file" ] && return
+  [ "$(uname -m)" = aarch64 ] && name=k3s-arm64 arch=arm64
+  url=https://github.com/k3s-io/k3s/releases/download/${1/+/%2B}
+  mkdir -p "$cache"
+  want=$(curl -fsSL --retry 2 "$url/sha256sum-$arch.txt" | awk -v n="$name" '$2 == n {print $1}')
+  [ -n "$want" ] || fail "cannot get the checksum of k3s $1"
+  curl -fsSL --retry 2 -o "$file.new" "$url/$name" || { rm -f "$file.new"; fail "cannot download k3s $1"; }
+  [ "$(sha256sum "$file.new" | cut -d' ' -f1)" = "$want" ] || { rm -f "$file.new"; fail "k3s $1 has a wrong checksum"; }
+  chmod 755 "$file.new" && mv "$file.new" "$file"
+}
+
+use_k3s() { { cp "$cache/k3s-$1" /usr/bin/k3s.new && mv /usr/bin/k3s.new /usr/bin/k3s; } || fail "cannot install k3s $1"; }
+
+# link_config lets k9s, helm and other programs find the cluster. Only k3s's own
+# kubectl knows where its configuration is. A file of the user stays.
+link_config() {
+  [ -e /root/.kube/config ] || { mkdir -p /root/.kube && ln -sfn /etc/rancher/k3s/k3s.yaml /root/.kube/config; }
+}
+
+# drop_k3s deletes the cached releases, except the one that is given.
+drop_k3s() { find "$cache" -maxdepth 1 -name 'k3s-v*' ! -name "k3s-${1:-}" -delete; }
+
+# choose_k3s changes to a release. Until that is on the disk, nothing changes.
+choose_k3s() {
+  command -v k3s >/dev/null && [ "$(k3s_version)" = "$1" ] && return
+  [ -f "$(marker k3s)" ] && [ "$(cat "$(marker k3s)")" = "$1" ] && return
+  fetch_k3s "$1"
+  if running k3s; then stop k3s; fi
+  echo "$1" >"$(marker k3s)"
+  drop_k3s "$1"
+}
+
+# engine_start runs containerd with the settings that k3s would write for its
+# own, and with these add-ons' paths.
+engine_start() {
+  running containerd && [ -S "$engine" ] && return
+  mkdir -p /etc/containerd /run/k3s/containerd "$store"
+  cat >/etc/containerd/addon.toml <<EOF
+version = 3
+root = "$store/daemon"
+state = "/run/containerd"
+[grpc]
+address = "$engine"
+[plugins.'io.containerd.cri.v1.images']
+snapshotter = "overlayfs"
+[plugins.'io.containerd.cri.v1.images'.pinned_images]
+sandbox = "rancher/mirrored-pause:3.6"
+[plugins.'io.containerd.cri.v1.images'.registry]
+config_path = "/etc/containerd/certs.d"
+[plugins.'io.containerd.cri.v1.runtime']
+enable_unprivileged_ports = true
+enable_unprivileged_icmp = true
+[plugins.'io.containerd.cri.v1.runtime'.cni]
+bin_dirs = ["/usr/libexec/cni"]
+conf_dir = "/var/lib/rancher/k3s/agent/etc/cni/net.d"
+[plugins.'io.containerd.cri.v1.runtime'.containerd]
+default_runtime_name = "crun"
+[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.crun]
+runtime_type = "io.containerd.runc.v2"
+[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.crun.options]
+BinaryName = "/usr/bin/crun"
+EOF
+  rm -f "$engine"
+  setsid containerd -c /etc/containerd/addon.toml >"$(log containerd)" 2>&1 </dev/null 9>&- &
+  echo $! >/run/addon-containerd.pid
+  wait_socket "$engine" || fail "containerd did not start: $(tail -1 "$(log containerd)")"
+  ln -sf "$engine" /run/k3s/containerd/containerd.sock # where "k3s ctr" looks
+}
+
+wait_socket() {
+  for _ in $(seq 100); do [ -S "$1" ] && return; sleep 0.1; done
+  return 1
+}
+
+engine_stop() {
+  running docker || running k3s && return
+  end containerd
+}
+
+# end stops a program and waits for it.
+end() {
+  if running "$1"; then
+    local pid; pid=$(cat "/run/addon-$1.pid")
+    kill "$pid"
+    for _ in $(seq 40); do alive "$pid" || break; sleep 0.5; done
+    ! alive "$pid" || kill -9 "$pid"
+  fi
+  rm -f "/run/addon-$1.pid"
+}
+
+# copy_images copies the images with a name from one containerd and namespace
+# to the namespace k8s.io of the shared one, and verifies that each is there,
+# complete, with the same digest. It prints their names on descriptor 4. Data
+# that is there already is not written again.
+copy_images() { # CTR SOCKET NAMESPACE
+  local names name missing
+  names=$("$1" -a "$2" -n "$3" images ls -q) || return 1
+  names=$(grep -vE '^sha256:|^moby-dangling' <<<"$names") || return 0
+  # shellcheck disable=SC2086
+  "$1" -a "$2" -n "$3" images export - $names | "$1" -a "$engine" -n k8s.io images import - || return 1
+  digests() { "$@" images ls | awk 'NR > 1 {print $1, $3}' | sort; }
+  missing=$(comm -23 <(digests "$1" -a "$2" -n "$3" | grep -vE '^sha256:|^moby-dangling') <(digests "$1" -a "$engine" -n k8s.io))
+  [ -z "$missing" ] || { echo "addon: not copied: $missing"; return 1; }
+  missing=$(comm -23 <(sort <<<"$names") <("$1" -a "$engine" -n k8s.io images check -q | sort))
+  [ -z "$missing" ] || { echo "addon: not complete: $missing"; return 1; }
+  while read -r name; do echo "$name" >&4; done <<<"$names"
+}
+
+# docker_namespace prints the namespace for Docker, after moving the images
+# that it kept in one of its own. Containers cannot move, so while there are
+# some from that time, Docker stays there and shares nothing.
+docker_namespace() {
+  if [ ! -e "$store/.shared" ] && [ -e "$store/daemon/io.containerd.metadata.v1.bolt/meta.db" ] && [ -d /var/lib/docker/containers ]; then
+    if [ -n "$(ls /var/lib/docker/containers)" ]; then echo moby; return; fi
+    {
+      local ctr=ctr names
+      command -v ctr >/dev/null || {
+        ctr=/run/addon-ctr
+        apk fetch -q --stdout containerd-ctr | tar -xzO usr/bin/ctr >"$ctr" && chmod +x "$ctr"
+      }
+      # Without this tool or with a failed copy, all stays as it was.
+      if ! "$ctr" -a "$engine" version || ! copy_images "$ctr" "$engine" moby 4>/run/addon-copied; then echo moby >&3; return; fi
+      names=$(cat /run/addon-copied)
+      # shellcheck disable=SC2086
+      [ -z "$names" ] || "$ctr" -a "$engine" -n moby images rm $names
+      rm -rf /var/lib/docker/buildkit # a cache that refers to the old namespace
+    } 3>&1 >>"$(log containerd)" 2>&1
+  fi
+  touch "$store/.shared"
+  echo k8s.io
+}
+
+# adopt_k3s_images takes over the images of the containerd that k3s had.
+adopt_k3s_images() {
+  rm -rf "$old_k3s.copied" # left when this was interrupted
+  [ -e "$old_k3s/io.containerd.metadata.v1.bolt/meta.db" ] || return 0
+  local dir=/run/addon-old
+  mkdir -p "$dir"
+  printf 'version = 3\nroot = "%s"\nstate = "%s"\ndisabled_plugins = ["io.containerd.grpc.v1.cri"]\n[grpc]\naddress = "%s"\n' "$old_k3s" "$dir/state" "$dir/sock" >"$dir/config.toml"
+  setsid containerd -c "$dir/config.toml" 2>&1 </dev/null 9>&- &
+  echo $! >/run/addon-old.pid
+  if wait_socket "$dir/sock" && copy_images ctr "$dir/sock" k8s.io 4>/dev/null; then
+    end old
+    # Only its images were of use. The new name comes first, so that a delete
+    # that is interrupted does not leave half of a store under the old one.
+    mv "$old_k3s" "$old_k3s.copied" && rm -rf "$old_k3s.copied"
+    echo "addon: moved the images of k3s to the shared containerd"
+  else
+    end old
+    echo "addon: could not copy the images of k3s, they stay in $old_k3s"
+  fi
+}
+
+start() {
+  [ -z "${2-}" ] || choose_k3s "$2"
+  running "$1" && ready "$1" && return
+  install "$1"
+  if ! running "$1"; then
+    [ "$1" = registry ] || engine_start
+    case $1 in
+      registry)
+        mkdir -p /etc/registry "$images"
+        cat >/etc/registry/config.yml <<EOF
+version: 0.1
+log: {level: warn, accesslog: {disabled: true}}
+storage: {filesystem: {rootdirectory: $images}, delete: {enabled: true}}
+http: {addr: "127.0.0.1:5000"}
+EOF
+        set -- registry env OTEL_TRACES_EXPORTER=none "$registry" serve /etc/registry/config.yml
+        ;;
+      docker)
+        rm -f /run/docker.pid
+        # host.docker.internal:host-gateway is the Mac, as in Docker Desktop.
+        local mac=(--host-gateway-ip 10.0.2.2)
+        grep -qs host-gateway-ip /etc/docker/daemon.json && mac=()
+        set -- docker dockerd "${mac[@]}" --add-runtime crun=/usr/bin/crun --default-runtime crun --containerd "$engine" --containerd-namespace "$(docker_namespace)"
+        ;;
+      # The node keeps its address when WiFi takes over the default route.
+      # It must not delete images on a full disk: they can be Docker's.
+      k3s)
+        mount --make-rshared / # pods may ask for mounts that propagate
+        # Substrate (kagent) asks for this on every node: the node answers ARP requests
+        # for pods and agents that it routes to another link. Its proxy_ndp, the same
+        # for IPv6, does not exist here, and the cluster has no IPv6.
+        sysctl -qw net.ipv4.conf.all.proxy_arp=1 || echo "addon: cannot set proxy_arp" >&2
+        # Substrate (kagent) unpacks images here. That needs the volume, because the
+        # root is an overlay, and an overlay cannot hold the layers of another one.
+        if ! mountpoint -q /var/lib/ate; then
+          mkdir -p /var/lib/rancher/ate /var/lib/ate && mount --bind /var/lib/rancher/ate /var/lib/ate
+        fi
+        # Pods find the Mac under the same name as containers, whatever DNS server the
+        # workspace uses. Someone who changes this ConfigMap keeps the changes.
+        local names=/var/lib/rancher/k3s/server/manifests/go-workspace-dns.yaml
+        if [ ! -e "$names" ]; then
+          mkdir -p "${names%/*}"
+          cat >"$names" <<EOF
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: coredns-custom, namespace: kube-system}
+data:
+  go-workspace.server: |
+    host.docker.internal:53 {
+      hosts {
+        10.0.2.2 host.docker.internal
+      }
+    }
+EOF
+        fi
+        adopt_k3s_images >>"$(log containerd)" 2>&1
+        # The node keeps the name that all workspaces had at first: volumes of the
+        # cluster belong to a node by its name.
+        set -- k3s k3s server --node-name gvx --node-ip 10.0.2.15 --flannel-iface eth0 --disable=traefik,servicelb --container-runtime-endpoint "unix://$engine" \
+          --kubelet-arg=image-gc-high-threshold=100 --kubelet-arg='eviction-hard=memory.available<100Mi'
+        ;;
+    esac
+    local name=$1; shift
+    setsid "$@" >"$(log "$name")" 2>&1 </dev/null 9>&- &
+    echo $! >"/run/addon-$name.pid"
+    set -- "$name"
+  fi
+  for _ in $(seq 240); do
+    if ready "$1"; then
+      [ "$1" != k3s ] || link_config
+      return
+    fi
+    running "$1" || fail "$1 stopped: $(tail -1 "$(log "$1")")"
+    sleep 0.5
+  done
+  fail "$1 did not become ready in two minutes, see $(log "$1")"
+}
+
+stop() {
+  end "$1"
+  [ "$1" != registry ] || return 0
+  if [ "$1" = k3s ]; then
+    # k3s leaves its pods running, by design. End them and undo their network.
+    if running containerd; then
+      ctr -a "$engine" -n k8s.io containers ls -q "$pods_only" | xargs -r -P 8 -n 1 ctr -a "$engine" -n k8s.io tasks rm -f >/dev/null 2>&1
+    fi
+    awk '$2 ~ "^/(var/lib/kubelet|run/netns/cni-)" {print $2}' /proc/mounts | sort -r | xargs -r umount -l 2>/dev/null
+    ip link del cni0 2>/dev/null; ip link del flannel.1 2>/dev/null
+    iptables-save | grep -vE 'KUBE-|CNI-|flannel' | iptables-restore 2>/dev/null
+  fi
+  engine_stop
+  return 0
+}
+# halt lets the programs in containers finish, such as a database that writes its
+# data. k3s goes too, or it would start them again.
+contained() { grep -lE '/(kubepods|docker)/' /proc/[0-9]*/cgroup 2>/dev/null | cut -d/ -f3; }
+halt() {
+  local i
+  [ -n "$(contained)" ] || return 0
+  pkill -TERM -x "k3s-server|dockerd"
+  pkill -INT -x postgres # with TERM it waits for its clients to leave
+  # shellcheck disable=SC2046
+  for ((i = 0; i < 50; i++)); do
+    [ $((i % 10)) != 0 ] || kill -TERM $(contained) 2>/dev/null
+    [ -n "$(contained)" ] || break
+    sleep 0.1
+  done
+  sync
+}
+
+# What you add with apk comes back when the workspace starts. A hook of apk
+# saves the list after each change, once restore has run.
+saved=/root/.config/go-workspace/packages
+base=/run/addon-packages # what came with the image
+save_packages() {
+  [ -f "$base" ] || return 0
+  mkdir -p "${saved%/*}"
+  { grep -vxF -f "$base" /etc/apk/world | grep -vxF -f <({ packages docker; packages k3s; } | tr ' ' '\n')
+    cat "$base.missing" 2>/dev/null; } | sort -u >"$saved.new"
+  mv "$saved.new" "$saved"
+}
+restore_packages() {
+  chmod 700 /root # it is a volume
+  [ ! -f "$base" ] || return 0
+  cp /etc/apk/world "$base.new"
+  local list=() p
+  [ ! -f "$saved" ] || mapfile -t list < <(grep '^[A-Za-z0-9]' "$saved")
+  if [ ${#list[@]} -gt 0 ] && ! apk add -q --no-network "${list[@]}" >"$(log packages)" 2>&1; then
+    for p in "${list[@]}"; do # one that is gone must not keep the others away
+      apk add -q "$p" >>"$(log packages)" 2>&1 || { echo "$p" >>"$base.missing"; echo "addon: cannot install $p" >&2; }
+    done
+  fi
+  mv "$base.new" "$base"
+}
+
+# Tailscale keeps its login in the home folder, which is a volume. A copy of the
+# workspace has another host name and needs a login of its own: two machines
+# with one key would push each other out of the tailnet.
+#
+# Whoever is in the tailnet can reach the ports of the workspace, so the service
+# runs only if the user has allowed it. The app says so at each start. It is known
+# by its pid: pods and containers can have a tailscaled too, which is not ours.
+tailnet=/root/.local/share/tailscale
+allowed=/run/addon-tailscale.allowed
+start_tailscale() {
+  [ -e "$allowed" ] || fail "Tailscale is off in this sandbox. Switch it on in the app under Containers, Tailscale, or with: go-workspace workspace access NAME tailscale on"
+  local state=/var/lib/tailscale name
+  exec 8>/run/addon-tailscale.lock
+  flock 8
+  ! running tailscale || return 0
+  mkdir -p "$tailnet" /run/tailscale
+  chmod 700 "$tailnet"
+  name=$(hostname)
+  if [ -e "$tailnet/workspace" ] && [ "$(cat "$tailnet/workspace")" != "$name" ]; then
+    find "$tailnet" -mindepth 1 -delete
+  fi
+  echo "$name" >"$tailnet/workspace"
+  [ -L "$state" ] || { rm -rf "$state" && ln -s "$tailnet" "$state"; }
+  # For an exit node or a subnet router, which "tailscale up" can make of this at any
+  # time. It wants both, also if only IPv4 is routed. The rest is the default here:
+  # no rp_filter, and /dev/net/tun.
+  sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1 || echo "addon: cannot forward for Tailscale" >&2
+  rm -f /run/tailscale/tailscaled.sock # one that was killed leaves it
+  setsid tailscaled --state="$state/tailscaled.state" --statedir="$state" --socket=/run/tailscale/tailscaled.sock \
+    >"$(log tailscale)" 2>&1 </dev/null 8>&- &
+  echo $! >/run/addon-tailscale.pid
+  for _ in $(seq 50); do
+    [ ! -S /run/tailscale/tailscaled.sock ] || return 0
+    sleep 0.1
+  done
+  fail "Tailscale did not start: $(tail -n 1 "$(log tailscale)")"
+}
+
+forbid_tailscale() {
+  exec 8>/run/addon-tailscale.lock
+  flock 8
+  rm -f "$allowed"
+  end tailscale # it puts the DNS servers back
+}
+
+pods_only='labels."io.cri-containerd.kind"'
+
+# remove deletes a program and its data. Images are shared: they go with the
+# second of the two.
+remove() {
+  if [ "$1" = registry ]; then
+    end registry
+    find "$images" -mindepth 1 -delete 2>/dev/null
+    rm -f "$cache"/registry-* "$(marker registry)"
+    return
+  fi
+  local other keep=() all=()
+  other=$(other "$1")
+  if [ -f "$(marker "$other")" ]; then
+    mapfile -t keep < <(packages "$other" | tr ' ' '\n')
+    # What each has in the shared containerd must be deleted there.
+    case $1 in
+      docker)
+        (start docker) && docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
+        docker builder prune -af >/dev/null 2>&1
+        if [ ! -e "$store/.shared" ]; then # its images are its own then
+          end docker
+          ctr -a "$engine" -n moby images ls -q | xargs -r ctr -a "$engine" -n moby images rm >/dev/null 2>&1
+          touch "$store/.shared"
+        fi
+        ;;
+      k3s)
+        (install k3s) && engine_start # for ctr, which is gone after a restart
+        end k3s
+        ctr -a "$engine" -n k8s.io containers ls -q "$pods_only" | xargs -r -P 8 -n 1 sh -c 'ctr -a "$0" -n k8s.io tasks rm -f "$1"; ctr -a "$0" -n k8s.io containers rm "$1"' "$engine" >/dev/null 2>&1
+        ;;
+    esac
+  fi
+  stop "$1"
+  mapfile -t all < <(packages "$1" | tr ' ' '\n' | grep -vxF "$(printf '%s\n' "${keep[@]:-}" | grep . || echo -)")
+  apk del -q "${all[@]}" >/dev/null 2>&1
+  case $1 in
+    docker) find /var/lib/docker -mindepth 1 -maxdepth 1 ! -name containerd -exec rm -rf {} + 2>/dev/null ;;
+    k3s) drop_k3s "${2-}"; umount -l /var/lib/ate 2>/dev/null; find /var/lib/rancher -mindepth 1 -delete 2>/dev/null; rm -rf /etc/rancher /var/lib/kubelet ;;
+  esac
+  if [ ! -f "$(marker "$other")" ]; then
+    rm -rf "$store"
+  elif [ "$1" = k3s ] && running docker; then
+    # It still remembers the pods and watches a folder that is gone. Docker's
+    # containers run on without it.
+    end containerd
+    engine_start
+  fi
+  rm -f "$(marker "$1")"
+}
+
+reset() { fetch_k3s "$2"; remove k3s "$2"; start k3s "$2"; }
+
+# delete deletes a tag, and then all that no other tag needs. The registry must
+# not take images meanwhile, so it is down for that moment.
+delete() {
+  local name=${2%:*} tag=${2##*:}
+  start registry
+  curl -fsS -X DELETE "http://127.0.0.1:5000/v2/$name/manifests/$tag" >/dev/null || fail "cannot delete $2"
+  end registry
+  "$registry" garbage-collect --delete-untagged /etc/registry/config.yml >>"$(log registry)" 2>&1 || echo "addon: could not free the space of $2" >&2
+  start registry
+  # An empty name would stay in the list.
+  [ "$(tags "$name")" != "[]" ] || find "$images/docker/registry/v2/repositories/$name" -mindepth 0 -delete
+}
+
+tags() { curl -fs "http://127.0.0.1:5000/v2/$1/tags/list" | jq -c '.tags // [] | sort' 2>/dev/null | grep . || echo '[]'; }
+
+usage() { sed -n 's/^#	/  /p' "$0" >&2; exit 2; }
+
+case "${1-} ${2-}${3+ }${3-}" in
+  "tailscale start") start_tailscale ;;
+  "tailscale restore") [ ! -e "$allowed" ] || [ ! -s "$tailnet/tailscaled.state" ] || start_tailscale ;;
+  "tailscale allow") touch "$allowed" ;;
+  "tailscale forbid") forbid_tailscale ;;
+  "status ") exec wifi addons "$registry_version" ;; # in Go: the app asks every few seconds
+  "packages restore") restore_packages ;;
+  "packages save") save_packages ;;
+  "halt ") halt ;;
+  "docker start" | "docker stop" | "docker remove" | "k3s start" | "k3s stop" | "k3s remove" | \
+    "registry start" | "registry stop" | "registry remove")
+    exec 9>/run/addon.lock # one at a time; the programs must not inherit it
+    flock 9
+    "$2" "$1"
+    ;;
+  "k3s start "* | "k3s reset "*)
+    [ $# = 3 ] && [[ $3 =~ ^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$ ]] || fail "not a release of k3s: ${3-}"
+    exec 9>/run/addon.lock
+    flock 9
+    "$2" k3s "$3"
+    ;;
+  "registry delete "*)
+    [ $# = 3 ] && [[ $3 =~ ^[a-z0-9]+([._/-]+[a-z0-9]+)*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]] || fail "not an image: ${3-}"
+    exec 9>/run/addon.lock
+    flock 9
+    delete registry "$3"
+    ;;
+  "docker container "*)
+    case "${3-}" in
+      start | stop) docker "$3" -- "${4:?}" >/dev/null ;;
+      remove) docker rm -f -- "${4:?}" >/dev/null ;;
+      *) usage ;;
+    esac ;;
+  *) usage ;;
+esac

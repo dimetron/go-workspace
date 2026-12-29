@@ -1,0 +1,43 @@
+# Alpine packages of the guest image, one a line. The Dockerfile installs them.
+# After a change run `task app` or `task build`.
+bash              # full shell, not the busybox ash applet
+busybox-extras    # telnet/ftpget/httpd: applets the base busybox omits
+conntrack-tools   # conntrack/nfct: read and flush the kernel conntrack table
+coreutils         # GNU od, stat, timeout and friends, not the busybox applets
+curl              # HTTP(S) client
+drill             # DNS lookups, including DNSSEC chases
+ethtool           # NIC link state, driver info, offload and ring settings
+eudev             # udevd/udevadm: interface naming and device rules
+fping             # ping many hosts at once
+fzf               # find in lists: Ctrl-R for the history, Ctrl-T for files
+gcompat           # runs programs that were built for glibc
+git               # the app's list of changes, and git in the shells
+helm              # install and manage Kubernetes charts
+helm-zsh-completion
+iperf3            # TCP/UDP throughput measurement
+iproute2          # ip/ss/tc: addresses, routes, sockets, qdiscs
+iptables          # iptables/ip6tables/ebtables/arptables
+iptables-legacy   # the iptables variant that this kernel supports
+iputils           # ping/arping/tracepath: reachability and path checks
+jq                # read JSON output, such as `wifi scan -json`
+k9s               # Kubernetes in a terminal UI
+k9s-zsh-completion
+keepalived        # VRRP for failover experiments
+lz4               # compression and decompression of captures and blobs
+mtr               # traceroute and ping in one continuous view
+net-tools         # ifconfig/netstat/route: for runbooks that still use them
+nftables          # nft: the current packet filter
+nmap              # find hosts and open ports
+oh-my-zsh         # settings, aliases and completions for zsh
+openssh-client    # ssh and scp, also for git
+openssl           # TLS client, certificate and cipher inspection
+socat             # relays between arbitrary sockets, pipes and ttys
+starship          # the prompt
+tailscale         # joins your tailnet: tailscale up; the login is kept
+tcpdump           # packet capture
+tshark            # tshark/dumpcap/mergecap: the Wireshark CLI tools
+zsh               # zsh shell
+zsh-autosuggestions     # suggests the rest of a command from the history
+zsh-completions         # Tab completions for many more commands
+zsh-syntax-highlighting # colours commands while you type
+zstd              # compression and decompression of captures and blobs

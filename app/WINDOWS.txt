@@ -1,0 +1,25 @@
+go-workspace for Windows
+========================
+
+Start go-workspace-windows-arm64-setup.exe. It installs for you alone, without an
+administrator, and adds go-workspace to the Start menu. Run a newer one to update:
+your workspaces stay. To remove it, use Settings, Apps.
+
+The files are not signed, so Windows may show "Windows protected your PC". Choose
+"More info", then "Run anyway".
+
+Linux needs a hypervisor
+- The app says what is missing. "Switch It On" switches on Windows Hypervisor
+  Platform: Windows asks for an administrator once, and then has to restart.
+- That needs Windows 11 24H2, build 26100.3915 or newer (see: winver).
+- Windows in a virtual machine on a Mac (Parallels, VMware, UTM) has no hypervisor.
+  There, go-workspace offers its compatibility mode. It is slower, and Linux
+  programs are not isolated from Windows: use it only for programs you trust.
+
+Different from the Mac
+- Browser tabs open in a window of Edge that uses the network of the workspace.
+  Other programs of this PC can use the same proxy while such a window is open.
+- Shortcuts use Ctrl+Shift where a Mac has the Command key. Ctrl+Shift+C and
+  Ctrl+Shift+V copy and paste in a terminal.
+- A drive is /c in a workspace: C:\Users\me is /c/Users/me.
+- Logs: %LOCALAPPDATA%\go-workspace\logs
