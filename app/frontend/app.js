@@ -121,6 +121,7 @@ let onMac = null;
 const spot = () => onMac ?? now; // whose tabs are shown
 
 function selectMac(mac) {
+  if (now) reveal(mac.host);
   onMac = mac;
   drawTabs();
   drawWorkspaces();
@@ -149,6 +150,7 @@ function newLocalTerminal() {
 function selectWorkspace(w, name = w.project) {
   const other = now !== w;
   const elsewhere = now?.host !== w.host;
+  if (now && (other || onMac)) reveal(w.host);
   onMac = null;
   now = w;
   w.project = name;
@@ -168,11 +170,32 @@ function selectWorkspace(w, name = w.project) {
   openPanel();
 }
 
+// The list shows all hosts, or one: "" is this Mac. One that is not there
+// (any more) counts as all.
+const allHosts = "*";
+const listHost = () => {
+  const host = localStorage.getItem("list-host") ?? allHosts;
+  return hosts.length && (!host || hosts.some((h) => h.name === host)) ? host : allHosts;
+};
+// reveal ends the filter if it hides what is selected now.
+const reveal = (host) => { if (![allHosts, host].includes(listHost())) localStorage.setItem("list-host", allHosts); };
+$("list-host").onchange = () => { localStorage.setItem("list-host", $("list-host").value); drawWorkspaces(); };
+function drawFilter() {
+  const names = JSON.stringify(hosts.map((h) => h.name));
+  if ($("list-host").dataset.key !== names) {
+    $("list-host").dataset.key = names;
+    $("list-host").replaceChildren(new Option("All hosts", allHosts), new Option("This Mac", ""), ...hosts.map((h) => new Option(h.name, h.name)));
+  }
+  $("list-host").hidden = !hosts.length;
+  $("list-host").value = listHost();
+}
+
 function drawWorkspaces() {
   // Do not take away a question or a form that somebody is about to answer.
   if (document.querySelector("#workspace-list .sure")) return;
   const focus = document.activeElement?.closest?.(".clone") && document.activeElement;
-  const groups = [{ name: "" }, ...hosts];
+  drawFilter();
+  const groups = [{ name: "" }, ...hosts].filter((h) => [allHosts, h.name].includes(listHost()));
   $("workspace-list").replaceChildren(...groups.flatMap((h) => [
     groupHead(h),
     ...(!h.name || h.state === "connected" || tabs.some((t) => t.w === macs.get(h.name)) ? [macEntry(macAt(h.name))] : []),
@@ -180,6 +203,40 @@ function drawWorkspaces() {
   ]));
   drawPicker();
   focus?.focus();
+  fitList();
+}
+
+// The list is as wide as its names, or as wide as the user has made it.
+const listLimit = () => Math.max(220, innerWidth * .4);
+const setList = (width) => document.body.style.setProperty("--list", `${Math.round(Math.min(listLimit(), Math.max(160, width)))}px`);
+function fitList() {
+  const box = $("workspaces");
+  const own = Number(localStorage.getItem("list-width"));
+  if (own) return setList(own);
+  if (!box.offsetWidth) return; // another screen is shown
+  box.style.width = "max-content";
+  const width = Math.ceil(box.getBoundingClientRect().width);
+  box.style.width = "";
+  setList(Math.max(220, width));
+}
+{
+  const edge = $("list-edge");
+  const keep = (width) => { setList(width); localStorage.setItem("list-width", $("workspaces").offsetWidth); };
+  edge.onpointerdown = (event) => {
+    event.preventDefault();
+    edge.setPointerCapture(event.pointerId);
+    const left = $("workspaces").getBoundingClientRect().left;
+    edge.onpointermove = (e) => keep(e.clientX - left);
+  };
+  edge.onpointerup = edge.onpointercancel = () => { edge.onpointermove = null; active?.pane?.term.focus(); };
+  edge.ondblclick = () => { localStorage.removeItem("list-width"); fitList(); };
+  edge.onkeydown = (event) => {
+    const step = { ArrowLeft: -10, ArrowRight: 10 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    keep($("workspaces").offsetWidth + step);
+  };
+  addEventListener("resize", fitList);
 }
 
 // groupHead names the machine that the workspaces below it are on. This Mac
@@ -494,7 +551,7 @@ function closeCreate() {
   $("create").hidden = true;
   $("new-workspace").setAttribute("aria-expanded", "false");
 }
-$("new-workspace").onclick = () => ($("create").hidden ? openCreate() : closeCreate());
+$("new-workspace").onclick = () => ($("create").hidden ? openCreate(hosts.find((h) => h.name === listHost() && h.state === "connected")?.name) : closeCreate());
 $("create").onsubmit = async (event) => {
   event.preventDefault();
   // A form's own .name wins over the attribute, because a field has that name.
@@ -574,7 +631,7 @@ function view(name) {
   }
   drawTitle();
   markMac();
-  if (name === "desk") active?.show();
+  if (name === "desk") { fitList(); active?.show(); }
   else active?.hide?.();
   if (name === "addons") refreshAddons();
   if (name === "network") { fillNetwork(); refreshNetwork(); }

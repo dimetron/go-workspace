@@ -90,7 +90,7 @@
 
   <div id="desk">
     <section id="workspaces" aria-label="Workspaces">
-      <div class="head"><h2>Workspaces</h2><button id="new-workspace" class="icon" title="New workspace" aria-label="New workspace" aria-expanded="false"><svg><use href="#i-plus"/></svg></button></div>
+      <div class="head"><h2>Workspaces</h2><span class="space"></span><select id="list-host" aria-label="Show the workspaces of" title="Show the workspaces of all hosts, or of one" hidden></select><button id="new-workspace" class="icon" title="New workspace" aria-label="New workspace" aria-expanded="false"><svg><use href="#i-plus"/></svg></button></div>
       <form id="create" class="inline" hidden>
         <label class="field where" hidden><span>On</span><select name="where"></select></label>
         <input name="name" aria-label="Name of the workspace, or a repository" placeholder="Name or repository" spellcheck="false" autocomplete="off">
@@ -101,6 +101,7 @@
       <p id="trouble" class="note bad" role="alert" hidden></p>
       <ul id="workspace-list"></ul>
     </section>
+    <div id="list-edge" class="divider" role="separator" aria-orientation="vertical" aria-label="Width of the workspace list" aria-controls="workspaces" tabindex="0" title="Drag to resize, double-click to fit the names"></div>
 
     <section id="terminals" aria-label="Terminals and pages">
       <div id="notice"><p id="message"></p><button id="retry" class="primary">Start Linux</button><button id="compatible" class="link" hidden></button></div>
