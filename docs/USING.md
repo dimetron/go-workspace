@@ -83,6 +83,9 @@ made-up projects and figures.
 - **Network rules** (the shield) is a screen for the same: all programs with a switch for each host, a history of their
   connections minute by minute, all rules, and a summary. The history is kept while the app runs, up to 3000 entries.
   In a cluster with a service mesh such as Istio, the program is the proxy of the mesh (`ztunnel`), not the one in the pod.
+  Hosts are sorted by **network**: the cluster, this computer, the local network (the subnets that the Mac is connected to now),
+  the tailnet, other private networks such as an intranet or a lab, and the internet. Pick one to see only that. It goes by the
+  address, so what Tailscale sends to reach another device counts as local or internet, and not as tailnet.
 
   ![The network rules of a workspace: its programs, their connections in the last hour, and a summary](images/rules.png)
 

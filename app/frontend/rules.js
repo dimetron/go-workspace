@@ -1,6 +1,8 @@
 // The screen with the network rules of a workspace: all its programs, what each
 // connected to and when, and the rules about it.
 
+import { classify, networkOf, networks } from "./networks.js";
+
 const all = "*"; // selects all programs; "" is one that is not known
 const minutes = 60; // that the chart shows
 const maxRows = 500;
@@ -12,7 +14,9 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
   let of = null; // the workspace that all below is about
   let programs = [], history = [], open = new Set(), noHistory = "";
   let picked = { app: all, host: "" };
-  let filter = "all", page = "history";
+  let filter = "all", page = "history", network = ""; // "" is any
+  let interfaces = [], asked = 0; // those of its computer, for the local subnets
+  const networkRows = new Map();
   let appRows = new Map(), momentRows = new Map(), ruleRows = new Map();
 
   const policy = () => of.net.policy;
@@ -47,8 +51,26 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
       if (r.host && !p.hosts.some((h) => h.host === r.host)) p.hosts.push({ ...nothing, host: r.host, address: "", ports: [], allow: r.allow, rule: true });
     }
     const list = [...byApp.values()].sort((a, b) => appName(a.app).localeCompare(appName(b.app)) || a.app.localeCompare(b.app));
-    for (const p of [every, ...list]) p.hosts.sort((a, b) => a.host.localeCompare(b.host));
+    for (const p of [every, ...list]) {
+      p.hosts = p.hosts.map((h) => ({ ...h, network: classify(h.host, h.address, interfaces) }))
+        .sort((a, b) => networkOf(a.network.id).place - networkOf(b.network.id).place || a.host.localeCompare(b.host));
+    }
     return [every, ...list];
+  }
+
+  const inNetwork = (o) => !network || o.network.id === network;
+  const about = ({ id, detail }) => networkOf(id).name + (detail ? ` (${detail})` : "");
+  function pickNetwork(id) { network = id; draw(); }
+
+  // grouped puts the name of each network above its hosts, if there are several.
+  function grouped(hosts) {
+    if (new Set(hosts.map((h) => h.network.id)).size < 2) return hosts;
+    return hosts.flatMap((h, i) => (h.network.id === hosts[i - 1]?.network.id ? [h] : [{ heading: networkOf(h.network.id) }, h]));
+  }
+  function heading({ name, about }) {
+    const li = element("li", "group", name);
+    li.title = about;
+    return { li, update() {} };
   }
 
   // --- the list of programs ---
@@ -86,7 +108,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
         li.classList.toggle("busy", Date.now() - Date.parse(p.last) < 2500);
         control?.update(p);
         list.hidden = !isOpen;
-        if (isOpen) sync(list, hosts, shown, (h) => h.host, (h) => hostRow(key, app, h.host), (row, h) => row.update(h));
+        if (isOpen) sync(list, hosts, grouped(shown), (h) => (h.heading ? `\n${h.heading.id}` : h.host), (h) => (h.heading ? heading(h.heading) : hostRow(key, app, h.host)), (row, h) => row.update(h));
       },
     };
   }
@@ -102,7 +124,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
       li,
       update(h) {
         details.textContent = [h.ports.slice(0, 3).join(", "), bytes(h), h.denied && `${h.denied} denied`].filter(Boolean).join(", ") || (key === all ? "Any program" : "No connections yet");
-        pick.title = host + (h.address && h.address !== host ? `, ${h.address}` : "");
+        pick.title = `${host}${h.address && h.address !== host ? `, ${h.address}` : ""}\n${about(h.network)}`;
         li.classList.toggle("on", picked.app === key && picked.host === host);
         li.classList.toggle("denied", !h.allow);
         li.classList.toggle("busy", Date.now() - Date.parse(h.last) < 2500);
@@ -119,9 +141,9 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     const shown = [];
     for (const p of list) {
       const named = !find || p.key !== all && p.app.toLowerCase().includes(find);
-      const itself = p.key !== all && named && wanted(p);
-      const hosts = p.hosts.filter((h) => (named || h.host.includes(find) || h.address.includes(find)) && (wanted(h) || itself));
-      if (itself || hosts.length || p.key === all && !find) shown.push({ p, hosts, forced: Boolean(find) && !named, twin: p.key !== all && names.get(appName(p.app)) > 1 });
+      const itself = p.key !== all && named && wanted(p) && (!network || p.hosts.some(inNetwork));
+      const hosts = p.hosts.filter((h) => inNetwork(h) && (named || h.host.includes(find) || h.address.includes(find)) && (wanted(h) || itself));
+      if (itself || hosts.length || p.key === all && !find) shown.push({ p, hosts, forced: Boolean(find) && !named || Boolean(network) && p.key !== all, twin: p.key !== all && names.get(appName(p.app)) > 1 });
     }
     sync(part("programs"), appRows, shown, (s) => s.p.key, (s) => appRow(s.p.key, s.p.app), (row, s) => row.update(s.p, s));
     part("none").hidden = shown.length > 0;
@@ -141,7 +163,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     const size = 2 ** (32 - bits);
     return Math.floor(a / size) === Math.floor(b / size);
   }
-  const chosen = () => history.filter((m) => (picked.app === all || m.app === picked.app) && covers(picked.host, m));
+  const chosen = () => history.filter((m) => (picked.app === all || m.app === picked.app) && covers(picked.host, m) && inNetwork(m));
 
   const clock = (at, more) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...more });
 
@@ -168,18 +190,20 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
 
   function momentRow(m) {
     const li = element("tr");
-    const cells = ["", "", "host", "", "", "number", "number"].map((c) => element("td", c));
+    const cells = ["", "", "host", "quiet", "", "", "number", "number"].map((c) => element("td", c));
     li.append(...cells);
     return {
       li,
       update(m) {
         const result = [m.allowed && `${m.allowed} allowed`, m.denied && `${m.denied} denied`].filter(Boolean).join(", ");
-        [clock(m.last, { second: "2-digit" }), appName(m.app), m.host, m.port, result || "Opened earlier", m.received ? amount(m.received) : "", m.sent ? amount(m.sent) : ""]
+        [clock(m.last, { second: "2-digit" }), appName(m.app), m.host, networkOf(m.network.id).short ?? networkOf(m.network.id).name, m.port, result || "Ongoing", m.received ? amount(m.received) : "", m.sent ? amount(m.sent) : ""]
           .forEach((text, i) => { if (cells[i].textContent !== text) cells[i].textContent = text; });
         cells[0].title = new Date(m.last).toLocaleString();
         cells[1].title = m.app;
         cells[2].title = m.address && m.address !== m.host ? `${m.host}, ${m.address}` : m.host;
-        cells[4].className = m.denied ? "refused" : m.allowed ? "allowed" : "quiet";
+        cells[3].title = `${about(m.network)}: ${networkOf(m.network.id).about}`;
+        cells[5].title = result ? "" : "Data of a connection that was opened earlier";
+        cells[5].className = m.denied ? "refused" : m.allowed ? "allowed" : "quiet";
       },
     };
   }
@@ -230,12 +254,18 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
   function drawSummary(list) {
     const p = list.find((o) => o.key === picked.app);
     const sources = picked.app === all ? list.filter((o) => o.key !== all) : [p];
-    const hosts = new Map(), apps = [];
+    const hosts = new Map(), apps = [], byNetwork = new Map();
     const total = { allowed: 0, denied: 0, sent: 0, received: 0 };
     const add = (to, u) => { for (const k of Object.keys(total)) to[k] += u[k]; };
     for (const s of sources) {
       const own = { name: appName(s.app), title: s.app, go: () => select(s.key), allowed: 0, denied: 0, sent: 0, received: 0 };
       for (const h of s.hosts.filter((h) => covers(picked.host, h))) {
+        if (h.last) {
+          if (!byNetwork.has(h.network.id)) byNetwork.set(h.network.id, { hosts: new Set(), allowed: 0, denied: 0, sent: 0, received: 0 });
+          byNetwork.get(h.network.id).hosts.add(h.host);
+          add(byNetwork.get(h.network.id), h);
+        }
+        if (!inNetwork(h)) continue;
         add(own, h);
         const app = picked.app;
         if (!hosts.has(h.host)) hosts.set(h.host, { name: h.host, title: h.host, go: () => select(app, h.host), allowed: 0, denied: 0, sent: 0, received: 0 });
@@ -244,9 +274,11 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
       add(total, own);
       if (own.allowed || own.denied || own.sent || own.received) apps.push(own);
     }
+    drawNetworks(byNetwork);
     const used = [...hosts.values()].filter((h) => h.allowed || h.denied || h.sent || h.received);
     part("title").textContent = picked.host || (picked.app === all ? "All programs" : appName(picked.app));
     part("path").textContent = picked.host ? (picked.app === all ? "Any program" : picked.app || "Unknown program") : picked.app === all ? `${several(apps.length, "program")}, ${several(used.length, "host")}` : picked.app;
+    if (network) part("path").textContent = [part("path").textContent, networkOf(network).name].filter(Boolean).join(", ");
     part("down").textContent = amount(total.received);
     part("up").textContent = amount(total.sent);
     part("allowed").textContent = `${total.allowed.toLocaleString()} allowed`;
@@ -270,6 +302,25 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     part("idle").hidden = policy().deny || !policy().rules.length || policy().rules.some((r) => !r.allow);
   }
 
+  function drawNetworks(used) {
+    const select = part("network");
+    if (!select.options.length) select.append(new Option("All networks", ""), ...networks.map((n) => new Option(n.name, n.id)));
+    select.value = network;
+    part("networks").parentElement.hidden = !used.size && !network;
+    sync(part("networks"), networkRows, networks.filter((n) => used.has(n.id) || n.id === network), (n) => n.id, (n) => {
+      const li = element("li"), b = element("button", "pick"), text = element("span", "text"), details = element("small");
+      text.append(element("span", "", n.name), details);
+      b.title = n.about;
+      b.append(text);
+      b.onclick = () => pickNetwork(network === n.id ? "" : n.id);
+      li.append(b);
+      return { li, update(u) {
+        details.textContent = u ? [several(u.hosts.size, "host"), bytes(u), u.denied && `${u.denied} denied`].filter(Boolean).join(", ") : "No connections";
+        b.setAttribute("aria-pressed", network === n.id);
+      } };
+    }, (row, n) => row.update(used.get(n.id)));
+  }
+
   function draw() {
     if (!of || !isShown()) return;
     const list = entries();
@@ -288,17 +339,24 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
 
   // --- what the app knows ---
 
+  const classifyHistory = () => { for (const m of history) m.network = classify(m.host, m.address, interfaces); };
+
   let loading = false, again = false;
   async function load() {
     if (loading) { again = true; return; }
     if (document.hidden || !isShown() || !of) return;
     loading = true;
     const w = of;
+    if (Date.now() - asked > 60000) { // the Mac may have joined another network
+      asked = Date.now();
+      on(w.host, "MacInterfaces").then((list) => { if (w === of) { interfaces = list; classifyHistory(); draw(); } }, () => {});
+    }
     try {
       const [next, moments] = await Promise.all([call("Traffic", w.id), call("TrafficHistory", w.id).catch((error) => { if (w === of) noHistory = reason(error); return null; })]);
       if (w === of) {
         programs = next.programs;
         history = moments ?? [];
+        classifyHistory();
         if (moments) noHistory = "";
         draw();
       }
@@ -312,6 +370,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
       of = current();
       programs = []; history = []; noHistory = ""; open = new Set();
       picked = { app: all, host: "" };
+      network = ""; interfaces = []; asked = 0;
       for (const name of ["programs", "moments", "rules"]) part(name).replaceChildren();
       appRows = new Map(); momentRows = new Map(); ruleRows = new Map();
       part("find").value = "";
@@ -323,6 +382,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
   }
 
   part("find").oninput = draw;
+  part("network").onchange = (event) => pickNetwork(event.target.value);
   for (const b of part("filter").children) b.onclick = () => { filter = b.value; draw(); };
   for (const b of part("default").children) b.onclick = () => change((w) => changeDefault(w, b.value === "deny"));
   for (const b of part("pages").children) b.onclick = () => { page = b.value; draw(); part("scroll").scrollTop = 0; };
