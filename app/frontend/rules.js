@@ -17,7 +17,8 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
   let filter = "all", page = "history", network = ""; // "" is any
   let interfaces = [], asked = 0; // those of its computer, for the local subnets
   const networkRows = new Map();
-  let appRows = new Map(), momentRows = new Map(), ruleRows = new Map();
+  let appRows = new Map(), momentRows = new Map(), ruleRows = new Map(), domainRows = new Map(), fileRows = new Map(), processRows = new Map();
+  let details = null, noDetails = ""; // of the program that is picked
 
   const policy = () => of.net.policy;
   const tell = (text) => { part("note").textContent = text; part("note").hidden = !text; };
@@ -73,11 +74,22 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     return { li, update() {} };
   }
 
+  // unused is the button that removes a rule which is all that keeps its entry in the list.
+  function unused(app, host) {
+    const b = iconButton("trash", `Remove the rule for ${[app && appName(app), host].filter(Boolean).join(" to ")}`);
+    b.classList.add("unused");
+    b.onclick = () => setRule(app, host, null);
+    return b;
+  }
+  const connected = (u) => Boolean(u.last);
+
   // --- the list of programs ---
 
   function select(app, host = "") {
+    if (app !== picked.app) { details = null; noDetails = ""; }
     picked = { app, host };
     draw();
+    if (page === "program") load();
     part("scroll").scrollTop = 0;
   }
 
@@ -91,7 +103,8 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     pick.title = key === all ? "All connections, and the rules for any program" : app || "It ended before it could be identified, or sends without connecting";
     line.append(pick);
     const control = key === all ? null : verdictSwitch(app, "", setRule);
-    if (control) line.append(control.box);
+    const remove = unused(app, "");
+    if (control) line.append(remove, control.box);
     li.append(line, list);
     pick.onclick = () => {
       if (picked.app === key && !picked.host && open.has(key)) open.delete(key);
@@ -107,6 +120,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
         details.textContent = [twin && app, key === all ? several(p.hosts.length, "rule") + " for any program" : several(p.hosts.length, "host"), p.denied && `${p.denied} denied`].filter(Boolean).join(", ");
         li.classList.toggle("busy", Date.now() - Date.parse(p.last) < 2500);
         control?.update(p);
+        remove.hidden = !p.rule || connected(p) || p.hosts.length > 0;
         list.hidden = !isOpen;
         if (isOpen) sync(list, hosts, grouped(shown), (h) => (h.heading ? `\n${h.heading.id}` : h.host), (h) => (h.heading ? heading(h.heading) : hostRow(key, app, h.host)), (row, h) => row.update(h));
       },
@@ -119,7 +133,8 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     pick.append(text);
     pick.onclick = () => select(key, host);
     const control = verdictSwitch(app, host, setRule);
-    li.append(pick, control.box);
+    const remove = unused(app, host);
+    li.append(pick, remove, control.box);
     return {
       li,
       update(h) {
@@ -129,8 +144,51 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
         li.classList.toggle("denied", !h.allow);
         li.classList.toggle("busy", Date.now() - Date.parse(h.last) < 2500);
         control.update(h);
+        remove.hidden = !h.rule || connected(h);
       },
     };
+  }
+
+  // --- rules for a whole domain ---
+
+  const isName = (host) => /[a-z]/i.test(host) && !/[:/]/.test(host);
+
+  // above lists the domains that a host is in, the closest first. Endings below
+  // which anyone can have a name, such as com or co.uk, are no domain of anybody.
+  function above(host) {
+    if (!isName(host)) return [];
+    const labels = host.split("."), out = [];
+    for (let i = 1; i <= labels.length - 2; i++) out.push(labels.slice(i).join("."));
+    return out.filter((d) => !/^(com?|net|org|gov|edu|ac|or|ne|go)\.[a-z]{2}$/.test(d));
+  }
+
+  // verdictFor says what the rules decide about a name, like Policy.Allows.
+  function verdictFor(app, name) {
+    for (let d = name; d; d = d.split(".").slice(1).join(".")) {
+      const r = ruleFor(app, d) ?? ruleFor("", d);
+      if (r) return r.allow;
+    }
+    return ruleFor(app, "")?.allow ?? !policy().deny;
+  }
+
+  function domainRow(app, domain) {
+    const li = element("li"), control = verdictSwitch(app, domain, setRule);
+    const text = element("span", "", `*.${domain}`);
+    text.title = `${domain} and all names below it, for ${app ? appName(app) : "any program"}`;
+    li.append(text, control.box);
+    return { li, update: () => control.update({ allow: verdictFor(app, domain), rule: Boolean(ruleFor(app, domain)) }) };
+  }
+
+  function drawDomains() {
+    const app = picked.app === all ? "" : picked.app;
+    // An unknown program can have no rule of its own.
+    const items = above(picked.host).flatMap((domain) => (app ? [{ app, domain }, { app: "", domain }] : [{ app, domain }]));
+    sync(part("domains"), domainRows, items, (i) => `${i.app}\n${i.domain}`, (i) => {
+      const row = domainRow(i.app, i.domain);
+      row.li.prepend(element("span", "quiet", i.app ? `${appName(i.app)} to` : "Any program to"));
+      return row;
+    }, (row) => row.update());
+    part("domains").hidden = !items.length;
   }
 
   function drawPrograms(list) {
@@ -199,7 +257,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
         [clock(m.last, { second: "2-digit" }), appName(m.app), m.host, networkOf(m.network.id).short ?? networkOf(m.network.id).name, m.port, result || "Ongoing", m.received ? amount(m.received) : "", m.sent ? amount(m.sent) : ""]
           .forEach((text, i) => { if (cells[i].textContent !== text) cells[i].textContent = text; });
         cells[0].title = new Date(m.last).toLocaleString();
-        cells[1].title = m.app;
+        cells[1].title = [m.app, m.sha256 && `SHA-256 ${m.sha256}`].filter(Boolean).join("\n");
         cells[2].title = m.address && m.address !== m.host ? `${m.host}, ${m.address}` : m.host;
         cells[3].title = `${about(m.network)}: ${networkOf(m.network.id).about}`;
         cells[5].title = result ? "" : "Data of a connection that was opened earlier";
@@ -212,7 +270,7 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     const list = chosen();
     drawChart(list);
     const rows = list.slice(-maxRows).reverse();
-    const key = (m) => [Math.floor(Date.parse(m.last) / 60000), m.app, m.host, m.port].join("\n");
+    const key = (m) => [Math.floor(Date.parse(m.last) / 60000), m.app, m.host, m.port, m.sha256].join("\n");
     sync(part("moments"), momentRows, rows, key, momentRow, (row, m) => row.update(m));
     part("moments").parentElement.hidden = !rows.length;
     part("history-note").textContent = noHistory || (!rows.length ? "No connections since the app started or the list was cleared."
@@ -236,17 +294,80 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     remove.onclick = () => setRule(r.app, r.host, null);
     end.append(remove);
     li.append(program, host, verdict, note, end);
-    return { li, update(next) { control.update({ allow: next.allow, rule: true }); note.textContent = spare(next) ? "Same as its rule for any host" : ""; } };
+    return { li, update(next) { control.update({ allow: next.allow, rule: true }); note.textContent = spare(next) ? "Same as its rule for any host" : isName(next.host) ? `Also *.${next.host}` : ""; note.title = note.textContent; } };
   }
 
   function drawRules(list) {
-    const rules = policy().rules.filter((r) => (picked.app === all ? !picked.host || !r.app : !r.app || r.app === picked.app) && (!picked.host || !r.host || r.host === picked.host))
+    const rules = policy().rules.filter((r) => (picked.app === all ? !picked.host || !r.app : !r.app || r.app === picked.app) && (!picked.host || !r.host || covers(r.host, { host: picked.host, address: picked.host })))
       .sort((a, b) => Boolean(a.app) - Boolean(b.app) || appName(a.app).localeCompare(appName(b.app)) || a.app.localeCompare(b.app) || a.host.localeCompare(b.host));
     sync(part("rules"), ruleRows, rules, (r) => `${r.app}\n${r.host}`, ruleRow, (row, r) => row.update(r));
     part("rules").parentElement.hidden = !rules.length;
     part("rules-note").textContent = !rules.length ? "No rules yet. The switch of a program or host adds one." : "The most specific rule decides: a host before any host, then a program before any program.";
     root.querySelector("datalist").replaceChildren(...list.filter((p) => p.app).map((p) => new Option(appName(p.app), p.app)));
     return rules.length;
+  }
+
+  // --- files and processes ---
+
+  const origins = {
+    image: () => "Same as in the image that came with the app",
+    renamed: (f) => `The same file as ${f.imagePath} of the image, under another name`,
+    changed: () => "Not the file that the image has at this path: it was updated or replaced",
+    other: () => "Not from the image: installed or built later",
+  };
+  const suspicious = new Set(["renamed", "changed"]);
+  const day = (at) => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+  function fileRow(f) {
+    const li = element("li"), hash = element("div", "hash"), code = element("code", "", f.sha256 || `No hash: ${f.problem || "unknown"}`);
+    hash.append(code);
+    if (f.sha256) {
+      const copy = iconButton("copy", "Copy the SHA-256");
+      copy.onclick = () => navigator.clipboard.writeText(f.sha256);
+      hash.prepend(element("span", "quiet", "SHA-256"));
+      hash.append(copy);
+    }
+    const origin = element("small"), facts = element("small");
+    li.append(hash, origin, facts);
+    return {
+      li,
+      update(f) {
+        origin.textContent = f.origin ? origins[f.origin]?.(f) ?? "" : f.sha256 && details.comparing ? "Comparing with the image…" : "";
+        origin.classList.toggle("warn", suspicious.has(f.origin));
+        // The files of the image have no date.
+        const modified = f.modified && Date.parse(f.modified) > 0 ? `changed ${day(f.modified)}` : "";
+        facts.textContent = [f.size && amount(f.size), modified, f.container && "only in containers", `used ${day(f.first)} to ${day(f.last)}`].filter(Boolean).join(", ");
+      },
+    };
+  }
+
+  function processRow() {
+    const li = element("tr"), cells = ["", "", "", "command", ""].map((c) => element("td", c));
+    li.append(...cells);
+    return {
+      li,
+      update(p) {
+        const parents = p.parents ?? [];
+        [clock(p.started, { second: "2-digit" }), p.pid, p.uid === 0 ? "root" : p.uid, p.command || "Unknown", parents.map((o) => appName(o.app)).join(" < ") || "The app"]
+          .forEach((text, i) => { if (cells[i].textContent !== String(text)) cells[i].textContent = text; });
+        cells[0].title = new Date(p.started).toLocaleString();
+        cells[3].title = [p.command, `To ${p.hosts.join(", ")}`, p.container && `Container ${p.container}`, p.file?.sha256 && `SHA-256 ${p.file.sha256}`].filter(Boolean).join("\n");
+        cells[4].title = parents.map((o) => `${o.pid} ${o.app || "Unknown program"}`).join("\n");
+      },
+    };
+  }
+
+  function drawDetails() {
+    const known = picked.app !== all && picked.app && details;
+    const files = known ? details.files : [];
+    const processes = known ? details.processes.filter((p) => !picked.host || p.hosts.some((host) => covers(picked.host, { host, address: host }))) : [];
+    sync(part("files"), fileRows, files, (f) => f.sha256 || f.problem, fileRow, (row, f) => row.update(f));
+    sync(part("processes"), processRows, processes, (p) => [p.pid, p.started, p.command, p.file?.sha256].join("\n"), processRow, (row, p) => row.update(p));
+    part("processes").parentElement.hidden = !processes.length;
+    part("program-note").textContent = picked.app === all ? "Pick a program to see its files and processes."
+      : !picked.app ? "Nothing is known about this program. It ended before it could be identified, or several could have made the connection."
+        : noDetails || (!details ? "Loading…" : !files.length ? "No process is known: it has not connected yet, or several could have made its connections."
+          : `${files.length > 1 ? `${files.length} different files ran under this path. ` : ""}Linux programs have no signature, so their hashes are compared with the image of the app. A script shows as its interpreter: look at the command. Command lines come from the programs themselves, and known kinds of secrets are hidden.`);
   }
 
   // --- summary ---
@@ -326,6 +447,8 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
     const list = entries();
     if (!list.some((p) => p.key === picked.app)) picked = { app: all, host: "" };
     drawPrograms(list);
+    drawDomains();
+    drawDetails();
     drawSummary(list);
     drawHistory();
     const n = drawRules(list);
@@ -352,12 +475,15 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
       on(w.host, "MacInterfaces").then((list) => { if (w === of) { interfaces = list; classifyHistory(); draw(); } }, () => {});
     }
     try {
-      const [next, moments] = await Promise.all([call("Traffic", w.id), call("TrafficHistory", w.id).catch((error) => { if (w === of) noHistory = reason(error); return null; })]);
+      const app = picked.app, wanted = page === "program" && app && app !== all;
+      const [next, moments, more] = await Promise.all([call("Traffic", w.id), call("TrafficHistory", w.id).catch((error) => { if (w === of) noHistory = reason(error); return null; }),
+        wanted ? call("ProgramDetails", w.id, app).catch((error) => { if (w === of && app === picked.app) noDetails = reason(error); return null; }) : null]);
       if (w === of) {
         programs = next.programs;
         history = moments ?? [];
         classifyHistory();
         if (moments) noHistory = "";
+        if (more && app === picked.app) { details = more; noDetails = ""; }
         draw();
       }
     } catch { /* the workspace is gone, or its server */ }
@@ -368,11 +494,11 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
   function show() {
     if (of !== current()) {
       of = current();
-      programs = []; history = []; noHistory = ""; open = new Set();
+      programs = []; history = []; noHistory = ""; open = new Set(); details = null; noDetails = "";
       picked = { app: all, host: "" };
       network = ""; interfaces = []; asked = 0;
-      for (const name of ["programs", "moments", "rules"]) part(name).replaceChildren();
-      appRows = new Map(); momentRows = new Map(); ruleRows = new Map();
+      for (const name of ["programs", "moments", "rules", "domains", "files", "processes"]) part(name).replaceChildren();
+      appRows = new Map(); momentRows = new Map(); ruleRows = new Map(); domainRows = new Map(); fileRows = new Map(); processRows = new Map();
       part("find").value = "";
       form.reset();
       tell("");
@@ -385,13 +511,21 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
   part("network").onchange = (event) => pickNetwork(event.target.value);
   for (const b of part("filter").children) b.onclick = () => { filter = b.value; draw(); };
   for (const b of part("default").children) b.onclick = () => change((w) => changeDefault(w, b.value === "deny"));
-  for (const b of part("pages").children) b.onclick = () => { page = b.value; draw(); part("scroll").scrollTop = 0; };
-  part("clear").onclick = async () => { await call("ClearTraffic", of.id).catch((error) => tell(reason(error))); load(); };
+  for (const b of part("pages").children) b.onclick = () => { page = b.value; draw(); part("scroll").scrollTop = 0; if (page === "program") load(); };
+  part("clear").onclick = async () => { await call("ClearTraffic", of.id).catch((error) => tell(reason(error))); details = null; load(); };
   part("export").onclick = async () => {
     try {
       const path = await on("", "ExportRules", of.name, policy());
       if (path) tell(`Saved as ${path}`);
     } catch (error) { tell(reason(error)); }
+  };
+  // The file is saved on this Mac, also for a workspace of another one.
+  part("export-events").onclick = async () => {
+    const w = of;
+    try {
+      const path = await on("", "SaveEvents", w.name, await call("TrafficEvents", w.id, w.name));
+      if (path && w === of) tell(`Saved as ${path}`);
+    } catch (error) { if (w === of) tell(reason(error)); }
   };
   form.onsubmit = (event) => {
     event.preventDefault();

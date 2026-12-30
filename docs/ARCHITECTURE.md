@@ -189,6 +189,8 @@ flowchart LR
 
 - The rules: `natwatch` finds the program and the host, and asks `netwatch`. The program is the owner of the socket in the kernel's own tables, and the host is known from DNS
   answers and from what the connection says first. Nothing in the guest takes part, so root there cannot switch it off.
+- `natwatch` also collects evidence about the process: the hash of the file that it runs, its user, parents, container and command
+  line. The app compares the hash with its image (`origin.go`). No rule depends on it. See [the ADR](netwatch/ADR.md#evidence-about-processes).
 - `phonelink` never falls back. Without the phone, its connections fail.
 - Everything about addresses, DNS and Access is in [NETWORKING.md](NETWORKING.md).
 

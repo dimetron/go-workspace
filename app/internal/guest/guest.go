@@ -27,7 +27,7 @@ import (
 const (
 	bootTimeout  = 3 * time.Minute // the first start on a slow computer unpacks the image
 	stopTimeout  = 5 * time.Second
-	haltTimeout  = 8 * time.Second
+	haltTimeout  = 12 * time.Second
 	pauseTimeout = 15 * time.Second
 	proxyTimeout = 10 * time.Second
 )

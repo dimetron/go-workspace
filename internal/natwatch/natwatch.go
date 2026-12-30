@@ -53,7 +53,7 @@ type udpFlow struct {
 
 // udpOwner is the program behind a flow, once it is found.
 type udpOwner struct {
-	app  string
+	by   *netwatch.Process // nil if there is none
 	done bool
 	at   time.Time
 }
@@ -114,9 +114,7 @@ func Attach(cfg *gvx.Config, configs io.Reader, reports io.Writer, closed uint16
 	cfg.ExtraLinks = append(cfg.ExtraLinks, nic)
 	cfg.LookupHost = h.lookUp
 	cfg.TCPEgressFilter, cfg.TCPEgressReset = h.tcp, true
-	// This does not tell the source, so that the program of a socket that is not
-	// connected stays unknown.
-	cfg.UDPEgressFilter = func(dst netip.AddrPort) bool { return h.datagram(netip.AddrPort{}, dst) }
+	cfg.UDPEgressFlowFilter = h.datagram
 	cfg.StreamInterceptor = h.relay
 	return nil
 }
@@ -204,38 +202,38 @@ func (h *hooks) datagram(src, dst netip.AddrPort) bool {
 		o = &udpOwner{}
 		h.udp[flow] = o
 		go func() {
-			app := h.owners.find("udp", flow.from, dst)
+			by := h.owners.find("udp", flow.from, dst)
 			h.mu.Lock()
-			o.app, o.done, o.at = app, true, time.Now()
+			o.by, o.done, o.at = by, true, time.Now()
 			h.mu.Unlock()
 			if !may {
-				h.watch.Refused(h.via, app, "udp", dst)
+				h.watch.Refused(h.via, by, "udp", dst)
 			} else if !appRules {
-				h.note(app, dst)
+				h.note(by, dst)
 			}
 		}()
 	}
-	app, known := o.app, o.done
+	by, known := o.by, o.done
 	h.mu.Unlock()
 	switch {
 	case !may:
 		if known {
-			h.watch.Refused(h.via, app, "udp", dst)
+			h.watch.Refused(h.via, by, "udp", dst)
 		}
 		return false
 	case !appRules:
 		if known {
-			h.note(app, dst)
+			h.note(by, dst)
 		}
 		return true
 	}
 	// Rules for programs need the answer first. The sender repeats a datagram
 	// that gets no reply.
-	return known && h.note(app, dst)
+	return known && h.note(by, dst)
 }
 
-func (h *hooks) note(app string, dst netip.AddrPort) bool {
-	f := h.watch.Open(h.via, "", app, "udp", dst, nil)
+func (h *hooks) note(by *netwatch.Process, dst netip.AddrPort) bool {
+	f := h.watch.Open(h.via, "", by, "udp", dst, nil)
 	if f == nil {
 		return false
 	}

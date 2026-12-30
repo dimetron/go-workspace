@@ -297,7 +297,7 @@ EOF
         # Substrate (kagent) unpacks images here. That needs the volume, because the
         # root is an overlay, and an overlay cannot hold the layers of another one.
         if ! mountpoint -q /var/lib/ate; then
-          mkdir -p /var/lib/rancher/ate /var/lib/ate && mount --bind /var/lib/rancher/ate /var/lib/ate
+          mkdir -p /var/lib/rancher/ate /var/lib/ate && mount --bind /var/lib/rancher/ate /var/lib/ate && keep_agents
         fi
         # Pods find the Mac under the same name as containers, whatever DNS server the
         # workspace uses. Someone who changes this ConfigMap keeps the changes.
@@ -340,6 +340,34 @@ EOF
   fail "$1 did not become ready in two minutes, see $(log "$1")"
 }
 
+# Substrate's atelet deletes the images of all agents when the node has another boot
+# ID, since a crash can leave its files incomplete. Here each start of the workspace
+# has a new one, and the next turn of each agent would download its image again. So
+# halt notes that all is on the disk, and at the next start the cache gets the new ID.
+# The note lies outside /var/lib/ate, where agents' pods can write.
+agents=/var/lib/ate
+agents_saved=/var/lib/rancher/.ate-saved
+boot_id() { cat /proc/sys/kernel/random/boot_id; }
+agents_boot() { [ -f $agents/cache-boot-id ] && [ ! -L $agents/cache-boot-id ] && head -c 64 $agents/cache-boot-id; }
+keep_agents() {
+  local saved
+  saved=$(cat $agents_saved 2>/dev/null) || return 0
+  # From here on files change, and a crash must not find the note.
+  rm -f $agents_saved && sync || return 0
+  [ -n "$saved" ] && [ "$saved" = "$(agents_boot)" ] || return 0
+  # atelet deletes these too: they belong to sandboxes that are gone.
+  { [ ! -d $agents/actors ] || find $agents/actors -mindepth 2 -maxdepth 2 -name bundles -exec rm -rf {} +; } &&
+    { [ ! -d $agents/workers ] || find $agents/workers -mindepth 2 -maxdepth 2 -name default-runtime -exec rm -rf {} +; } &&
+    boot_id >/var/lib/rancher/.ate-boot && chmod 600 /var/lib/rancher/.ate-boot &&
+    mv -f /var/lib/rancher/.ate-boot $agents/cache-boot-id
+}
+# save_agents must only run when no container can write any more. Without atelet in
+# this run, the ID is an old one, and nobody knows how complete the files are.
+save_agents() {
+  mountpoint -q $agents && [ "$(agents_boot)" = "$(boot_id)" ] || return 0
+  sync && boot_id >$agents_saved && sync
+}
+
 stop() {
   end "$1"
   [ "$1" != registry ] || return 0
@@ -359,17 +387,28 @@ stop() {
 # data. k3s goes too, or it would start them again.
 contained() { grep -lE '/(kubepods|docker)/' /proc/[0-9]*/cgroup 2>/dev/null | cut -d/ -f3; }
 halt() {
-  local i
-  [ -n "$(contained)" ] || return 0
+  local i p
+  [ -n "$(contained)" ] || { save_agents; return 0; }
   pkill -TERM -x "k3s-server|dockerd"
   pkill -INT -x postgres # with TERM it waits for its clients to leave
   # shellcheck disable=SC2046
-  for ((i = 0; i < 50; i++)); do
+  for ((i = 0, SECONDS = 0; SECONDS < 5; i++)); do # each round is slow with many pods
     [ $((i % 10)) != 0 ] || kill -TERM $(contained) 2>/dev/null
     [ -n "$(contained)" ] || break
     sleep 0.1
   done
   sync
+  mountpoint -q $agents || return 0
+  # What is left would be cut off now anyway. It must not write after the note.
+  local left
+  pkill -KILL -x k3s-server # it would start them again
+  for ((i = 0; i < 10; i++)); do
+    left=$(for p in $(contained); do ! alive "$p" || echo "$p"; done)
+    [ -n "$left" ] || { save_agents; return 0; }
+    # shellcheck disable=SC2086
+    kill -KILL $left 2>/dev/null
+    sleep 0.1
+  done
 }
 
 # What you add with apk comes back when the workspace starts. A hook of apk
