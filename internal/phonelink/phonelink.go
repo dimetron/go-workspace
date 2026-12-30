@@ -47,7 +47,9 @@ type Hooks struct {
 	Reach func(netip.Addr) bool
 	// TCP and UDP decide about a new connection or flow before it is dialled.
 	// A denied TCP connection is refused, a denied datagram is dropped.
-	TCP, UDP func(dst netip.AddrPort) bool
+	// UDP also gets the source, by which its program can be found.
+	TCP func(dst netip.AddrPort) bool
+	UDP func(src, dst netip.AddrPort) bool
 	// Relay copies a connection both ways. Nil copies it plainly.
 	Relay func(ctx context.Context, dst string, guest, host net.Conn) error
 	// LookUp answers a question for the addresses of a host name, or returns
@@ -301,7 +303,7 @@ func (l *Link) handleUDP(r *udp.ForwarderRequest) bool {
 		go l.dnsUDP(gonet.NewUDPConn(&wq, ep))
 		return true
 	}
-	if !l.hooks.Reach(dst.Addr()) || l.hooks.UDP != nil && !l.hooks.UDP(dst) {
+	if !l.hooks.Reach(dst.Addr()) || l.hooks.UDP != nil && !l.hooks.UDP(id.Remote, dst) {
 		return true // dropped, and asked about again with the next datagram
 	}
 	if !l.acquire() {

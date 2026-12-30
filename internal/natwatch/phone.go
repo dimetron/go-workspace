@@ -53,7 +53,7 @@ func newPhone(watch *netwatch.Watcher, owners *owners) (gvx.LinkNIC, error) {
 // guest's other way out.
 func (p *phone) serve(conn net.Conn, owners *owners) (*phonelink.Link, error) {
 	watch := p.watch
-	h := &hooks{watch: watch, owners: owners, via: phoneVia, network: "ip4", udp: map[netip.AddrPort]*udpOwner{}}
+	h := &hooks{watch: watch, owners: owners, via: phoneVia, network: "ip4", udp: map[udpFlow]*udpOwner{}}
 	h.resolver = lookupBy(func(ctx context.Context, network, _ string) (net.Conn, error) {
 		servers := p.servers()
 		if len(servers) == 0 {

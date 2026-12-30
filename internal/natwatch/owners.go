@@ -55,6 +55,10 @@ func (o *owners) AttachKernel(_ context.Context, env *gvx.KernelEnv) error {
 // find returns the path of the program with a socket that is connected to dst,
 // preferably one with the given local port. A container's port may be another
 // one, because the guest translates its addresses. It is empty if there is none.
+//
+// A UDP socket can send without being connected, and one that serves many peers
+// does, such as that of Tailscale. Then its port is all there is to go by. It
+// counts only if all sockets with that port belong to the same program.
 func (o *owners) find(protocol string, port uint16, dst netip.AddrPort) string {
 	if dst.Addr().IsLoopback() { // the guest knows the Mac by another address
 		dst = netip.AddrPortFrom(gateway, dst.Port())
@@ -63,11 +67,21 @@ func (o *owners) find(protocol string, port uint16, dst netip.AddrPort) string {
 	if protocol == "udp" {
 		kind = linux.SOCK_DGRAM
 	}
-	var other string
+	var other, sender string
+	senders := 0
 	for app, s := range o.sockets(kind) {
 		local, _, err := s.GetSockName(nil)
 		same := port == 0 || err == nil && address(local).Port() == port
 		if peer, _, err := s.GetPeerName(nil); err != nil {
+			if protocol == "udp" {
+				if same && port != 0 {
+					if name := app(); senders == 0 || name != sender {
+						sender = name
+						senders++
+					}
+				}
+				continue
+			}
 			// The peer of a connection that is still being opened is not told.
 			if s.State() != linux.TCP_SYN_SENT || !same || port == 0 {
 				continue
@@ -80,6 +94,9 @@ func (o *owners) find(protocol string, port uint16, dst netip.AddrPort) string {
 		} else if other == "" {
 			other = name
 		}
+	}
+	if other == "" && senders == 1 {
+		return sender
 	}
 	return other
 }

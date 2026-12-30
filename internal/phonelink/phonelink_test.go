@@ -199,7 +199,7 @@ func TestNothingFallsBack(t *testing.T) {
 func TestUDP(t *testing.T) {
 	h := &echo{}
 	var denied atomic.Int32
-	s := pair(t, Hooks{Dial: h.dial, UDP: func(dst netip.AddrPort) bool {
+	s := pair(t, Hooks{Dial: h.dial, UDP: func(_, dst netip.AddrPort) bool {
 		if dst.Port() == 9 {
 			denied.Add(1)
 			return false
