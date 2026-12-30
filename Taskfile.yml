@@ -254,18 +254,47 @@ tasks:
     cmd: go run ./cmd/screenshots app/frontend docs/images
 
   audit:
-    desc: Check the base image's signature and scan the guest image for known vulnerabilities (needs grype)
+    desc: Check the base image's signature, and scan the guest image and our code for known vulnerabilities (needs grype)
     deps: [image]
+    cmds:
+      - task: audit:signature
+      - task: audit:image
+      - task: audit:code
+
+  audit:image:
+    desc: Scan linux/image.tar with all its programs for known vulnerabilities (needs grype)
+    vars: {IMAGE: 'oci-archive:linux/image.tar'}
+    preconditions:
+      - {sh: command -v grype, msg: 'Install the scanner first: brew install grype'}
+      - {sh: '[ -f linux/image.tar ]', msg: 'linux/image.tar is missing: task image makes it'}
+    cmds:
+      - mkdir -p build
+      - grype {{.IMAGE}} -q -o sarif=build/image.sarif -o json=build/image.json
+      - |
+        echo "All findings, with or without a fix, by severity:"
+        jq -r '.matches | group_by(.vulnerability.severity)[] | "  \(.[0].vulnerability.severity) \([.[].vulnerability.id] | unique | length)"' build/image.json
+        echo "High and Critical by program (findings, of them with a fix):"
+        jq -r '[.matches[] | select(.vulnerability.severity | IN("High", "Critical"))
+          | {id: .vulnerability.id, fixed: (.vulnerability.fix.state == "fixed"),
+             in: (if .artifact.type == "apk" then "package " + .artifact.name else .artifact.locations[0].path end)}]
+          | unique | group_by(.in)[] | "  \(.[0].in) \(length) \(map(select(.fixed)) | length)"' build/image.json
+      # Fails on a Critical vulnerability that has a fix. High ones do not fail: they often sit in
+      # a program that only its maker can build again, such as oc.
+      - grype {{.IMAGE}} -q --only-fixed --fail-on critical
+
+  audit:code:
+    desc: Scan our Go code and the packages of the editor for known vulnerabilities (needs grype)
+    vars: {GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.11.0}
     preconditions:
       - {sh: command -v grype, msg: 'Install the scanner first: brew install grype'}
     cmds:
-      - task: audit:signature
-      # Fails on a High or Critical vulnerability that has a fix.
-      - grype oci-archive:linux/image.tar --only-fixed --fail-on high
-      - |
-        echo "All findings, with or without a fix, by severity:"
-        grype oci-archive:linux/image.tar -q -o json |
-          jq -r '.matches | group_by(.vulnerability.severity)[] | "  \(.[0].vulnerability.severity) \([.[].vulnerability.id] | unique | length)"'
+      # Built for this machine first: it reads code for the others.
+      - mkdir -p build && GOBIN="$PWD/build" go install {{.GOVULNCHECK}}
+      - GOOS=darwin GOARCH=arm64 build/govulncheck ./...
+      - GOOS=linux GOARCH=arm64 build/govulncheck ./cmd/go-workspace-guest ./internal/inguest
+      - cd app && GOOS=darwin GOARCH=arm64 ../build/govulncheck -tags production,purego ./...
+      - cd app && GOOS=linux GOARCH=amd64 ../build/govulncheck ./server
+      - grype dir:app/editor -q --only-fixed --fail-on high
 
   audit:signature:
     internal: true

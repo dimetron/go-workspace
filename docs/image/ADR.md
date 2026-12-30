@@ -46,8 +46,11 @@ stops, like all of `/usr`.
 **zsh with Oh My Zsh and Starship.** The settings are in `/etc/zsh` and
 `/etc/starship.toml`, because `/root` is a volume and would hide them.
 
-**`task audit` scans with grype.** It fails on a High or Critical vulnerability
-that has a fix. Findings without a fix are only counted.
+**`task audit` scans with grype.** It fails on a Critical vulnerability that has a fix.
+High ones are listed by program but do not fail: `oc` and others bundle their own
+libraries, and only their makers can build them again. GitHub runs the same scan each
+day on a new image, because a finding can appear without any change of ours. The image has
+no releases of its packages to wait for, so a new build is what brings the fixes.
 
 **A standard OCI archive.** The build is not reproducible to the byte: Alpine
 updates packages within a release. `packages.txt` records what was installed.
