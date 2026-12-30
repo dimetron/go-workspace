@@ -28,7 +28,8 @@ func (n Net) Checked() (Net, error) {
 	if n.IPhone, err = n.IPhone.normalize(); err != nil {
 		return n, err
 	}
-	n.Config.Phone = netwatch.Phone{} // the app decides it, by what is plugged in
+	n.Config.Phone = netwatch.Phone{} // the app decides both, by what the Mac has now
+	n.Config.Host = netwatch.HostDNS{}
 	_, err = n.Plan.Routes()
 	return n, err
 }

@@ -39,6 +39,7 @@ const answers = {
   "Workspaces.Now": { states: [], first: false },
   "Workspaces.Status": { state: "running" },
   "Workspaces.MacInterfaces": [{ name: "en10", label: "iPhone USB", address: "172.20.10.2", subnet: "172.20.10.0/28", phone: true }, { name: "en0", label: "Wi-Fi", address: "192.168.1.5", subnet: "192.168.1.0/24", phone: false }],
+  "Workspaces.VPN": { known: true, tunnels: [{ name: "utun4", address: "10.8.0.6" }] },
   "Workspaces.PhoneState": { on: true, interface: "en10", found: true, address: "172.20.10.2" },
   "Workspaces.Interfaces": { links: [link("eth0", "10.0.2.15", 24, 1500, 812 * MB, 64 * MB), link("phone0", "10.0.3.15", 24, 1400, 12 * MB, 2 * MB)], routes: [{ dst: "default", gateway: "10.0.2.2", dev: "eth0" }], dns: ["10.0.2.3"] },
   "Workspaces.Traffic": { programs: [

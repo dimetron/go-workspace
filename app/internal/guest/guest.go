@@ -300,7 +300,7 @@ func (g *Guest) SetNet(n Net) error {
 	g.mu.Lock()
 	g.net = n
 	g.mu.Unlock()
-	err := g.Traffic.setConfig(g.phoneConfig(context.Background()))
+	err := g.Traffic.setConfig(g.macConfig(context.Background()))
 	g.syncRouter()
 	return err
 }
@@ -355,7 +355,7 @@ func (g *Guest) start(s Settings) error {
 	g.mu.Lock()
 	g.network, g.ending = s.Network, false
 	g.mu.Unlock()
-	g.Traffic.setConfig(g.phoneConfig(context.Background()))
+	g.Traffic.setConfig(g.macConfig(context.Background()))
 	if err := errors.Join(os.MkdirAll(g.Folder, 0o700), os.MkdirAll(g.Volumes(), 0o700)); err != nil {
 		return err
 	}

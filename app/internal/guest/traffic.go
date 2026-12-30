@@ -151,12 +151,12 @@ func (t *traffic) send() error {
 	return json.NewEncoder(to).Encode(config)
 }
 
-// phoneChanged reports whether the phone link of the running guest has a
-// different interface than the last configuration said.
-func (t *traffic) phoneChanged(p netwatch.Phone) bool {
+// macChanged reports whether the phone link or the DNS servers of the Mac differ
+// from what the last configuration said.
+func (t *traffic) macChanged(c netwatch.Config) bool {
 	t.Mu.Lock()
 	defer t.Mu.Unlock()
-	return !reflect.DeepEqual(t.config.Phone, p)
+	return !reflect.DeepEqual(t.config.Phone, c.Phone) || !reflect.DeepEqual(t.config.Host, c.Host)
 }
 
 func (t *traffic) setConfig(c netwatch.Config) error {

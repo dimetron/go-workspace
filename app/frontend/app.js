@@ -2016,6 +2016,19 @@ $("phone-link").onclick = () => {
 };
 setInterval(() => { if (!document.hidden) refreshPhone(); }, 3000);
 
+// Whether a VPN of this Mac is connected. Workspaces here use its routes and DNS.
+async function refreshVPN() {
+  const { known = false, tunnels = [] } = await on("", "VPN").catch(() => ({}));
+  const button = $("vpn-state");
+  button.hidden = !known;
+  button.classList.toggle("on", tunnels.length > 0);
+  const text = tunnels.length > 1 ? `${tunnels.length} VPNs on` : tunnels.length ? "VPN on" : "VPN off";
+  if (button.lastElementChild.textContent !== text) button.lastElementChild.textContent = text;
+  button.title = tunnels.length ? ["This Mac is connected through:", ...tunnels.map((t) => `${t.name}, ${t.address}`), "Its workspaces use the VPN's routes and DNS servers."].join("\n") : "This Mac is not connected to a VPN.";
+}
+$("vpn-state").onclick = () => { if (onMac || !now) return; view("network"); sheet.network.show("interfaces"); };
+setInterval(() => { if (!document.hidden) refreshVPN(); }, 3000);
+
 // The proxy that programs on this Mac may use.
 async function refreshProxy(change) {
   const w = now;
@@ -2772,4 +2785,5 @@ selectWorkspace(workspaces.find((w) => running(w)) ?? workspaces[0]);
 await readNeeds();
 if (first) { if (!needs.step || needs.compatible) start(); }
 else for (const w of workspaces) if (running(w)) { refreshProjects(w); if (w === now) { refreshAddons(); openShell(); } }
+refreshVPN();
 showHosts(await remotes("List").catch(() => []));

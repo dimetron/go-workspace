@@ -195,6 +195,21 @@ func TestLive(t *testing.T) {
 	udp("denied unconnected UDP in a pod", "", "ip netns exec pod", []netwatch.Rule{{App: socat}}, false)
 	set(netwatch.Policy{})
 
+	// A VPN connects while the guest runs: its DNS server knows one domain.
+	company, _ := dnsServer(t, map[string]string{"wiki.corp.example.": "192.0.2.77"})
+	const wiki = ` | grep -q '^192.0.2.77 '`
+	expect("company name before the VPN", "getent ahostsv4 wiki.corp.example"+wiki, false)
+	vpn := netwatch.HostDNS{Search: []string{"corp.example"}, Domains: []netwatch.DomainDNS{{Domain: "corp.example", Servers: []string{company}}}}
+	if err := json.NewEncoder(send).Encode(netwatch.Config{Host: vpn}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	expect("company name with the VPN", "getent ahostsv4 wiki.corp.example"+wiki, true)
+	expect("short name with the VPN", "getent ahostsv4 wiki"+wiki, true)
+	expect("other names with the VPN", curl+"https://example.com", true)
+	set(netwatch.Policy{})
+	expect("company name after the VPN", "getent ahostsv4 wiki.corp.example"+wiki, false)
+
 	expect("fixed name", `[ "$(getent ahostsv4 fixed.test | awk '{print $1; exit}')" = 1.1.1.1 ]`, true)
 	set(netwatch.Policy{Rules: []netwatch.Rule{{Host: "example.com"}}})
 	expect("denied name", curl+"https://www.example.com", false)
