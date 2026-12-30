@@ -43,3 +43,34 @@ paths. Known gaps:
 - UDP that is sent without connecting the socket shows as "Unknown program".
 - There is no world map as in Little Snitch: it would need a location service
   that learns every address.
+
+## Evidence about processes
+
+Added 2026-12-30. Someone who looks into a connection needs to know what made it, and a path does not tell: any file can be put there.
+
+**Read in the kernel process, through the process itself.** The SHA-256 is of the file that the process has open as its
+executable, not of what is at its path. So it is right for a file that was replaced or deleted since. Nothing in the guest takes part.
+
+**Away from the packets, and with limits.** The guest decides how large and how slow its files are. Reading happens in
+the background: two files at a time, up to 1 GB, 10 seconds for a process. Each content is read once, known by its inode, size and times. A
+record waits for its hash at most that long. Files of FUSE are not read, because a program of the guest answers for them.
+Whatever has no hash says why.
+
+**No guess.** If several processes could have made a connection, only the program is named, as before.
+
+**No parsing.** ELF headers, build IDs and notes are not read: that would be a parser for hostile input in the process that is the boundary.
+
+**The image in place of a signature.** Linux programs carry no signature. The image comes with the app and cannot be changed
+from a guest, so a hash that is in there shows that a file is original. It shows no more than that: the image is as trustworthy as the app.
+
+**Secrets.** Command lines often have some, so those that can be told by their form are removed before the text leaves the helper. Environment variables are never read.
+
+**Stays informative.** Rules still go by path. A rule for a hash would break with each update, and give a false sense of a boundary.
+
+Known gaps:
+
+- The hash is of the executable only: not of libraries, scripts (they show as `node` or `python`) or code that was put into memory.
+- It is taken at the first connection of a process. Root that changes the file in place before that is not noticed as such.
+- Command lines can be changed by their process, and control groups, which tell the container, by root in the guest.
+- For a short program that ends within milliseconds, the container can be missing.
+- Everything is in the app's memory, up to 1000 processes for each workspace, and gone when the app ends. Export it to keep it.

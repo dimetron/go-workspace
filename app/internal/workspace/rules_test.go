@@ -36,3 +36,21 @@ func TestExportRules(t *testing.T) {
 		t.Error("no error for a folder that does not exist")
 	}
 }
+
+func TestSaveEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.ndjson")
+	os.WriteFile(path, []byte("something longer from before"), 0o644)
+	w := New(Config{})
+	w.Save = func(_, name string) (string, error) { return path, nil }
+	if got, err := w.SaveEvents("a/b", "{}\n"); err != nil || got != path {
+		t.Fatalf("%q %v", got, err)
+	}
+	b, _ := os.ReadFile(path)
+	if info, err := os.Stat(path); err != nil || string(b) != "{}\n" || info.Mode().Perm() != 0o600 {
+		t.Errorf("%q %v %v", b, info.Mode(), err)
+	}
+	w.Save = func(_, _ string) (string, error) { return "", nil } // cancelled
+	if got, err := w.SaveEvents("x", ""); got != "" || err != nil {
+		t.Errorf("%q %v", got, err)
+	}
+}

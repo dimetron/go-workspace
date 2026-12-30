@@ -27,6 +27,7 @@ const deviceMajor, deviceMinor = 254, 77
 type owners struct {
 	watch  *netwatch.Watcher
 	kernel atomic.Pointer[kernel.Kernel]
+	examiner
 }
 
 func (o *owners) Name() string { return "netwatch" }
@@ -52,14 +53,14 @@ func (o *owners) AttachKernel(_ context.Context, env *gvx.KernelEnv) error {
 	})
 }
 
-// find returns the path of the program with a socket that is connected to dst,
+// find returns the process with a socket that is connected to dst,
 // preferably one with the given local port. A container's port may be another
-// one, because the guest translates its addresses. It is empty if there is none.
+// one, because the guest translates its addresses. It is nil if there is none.
 //
 // A UDP socket can send without being connected, and one that serves many peers
 // does, such as that of Tailscale. Then its port is all there is to go by. It
 // counts only if all sockets with that port belong to the same program.
-func (o *owners) find(protocol string, port uint16, dst netip.AddrPort) string {
+func (o *owners) find(protocol string, port uint16, dst netip.AddrPort) *netwatch.Process {
 	if dst.Addr().IsLoopback() { // the guest knows the Mac by another address
 		dst = netip.AddrPortFrom(gateway, dst.Port())
 	}
@@ -67,18 +68,14 @@ func (o *owners) find(protocol string, port uint16, dst netip.AddrPort) string {
 	if protocol == "udp" {
 		kind = linux.SOCK_DGRAM
 	}
-	var other, sender string
-	senders := 0
-	for app, s := range o.sockets(kind) {
+	var other, sender candidate
+	for by, s := range o.sockets(kind) {
 		local, _, err := s.GetSockName(nil)
 		same := port == 0 || err == nil && address(local).Port() == port
 		if peer, _, err := s.GetPeerName(nil); err != nil {
 			if protocol == "udp" {
 				if same && port != 0 {
-					if name := app(); senders == 0 || name != sender {
-						sender = name
-						senders++
-					}
+					sender.add(by)
 				}
 				continue
 			}
@@ -89,40 +86,67 @@ func (o *owners) find(protocol string, port uint16, dst netip.AddrPort) string {
 		} else if address(peer) != dst {
 			continue
 		}
-		if name := app(); same {
-			return name
-		} else if other == "" {
-			other = name
+		if same {
+			return o.process(by)
 		}
+		other.add(by)
 	}
-	if other == "" && senders == 1 {
-		return sender
+	if other.first.t == nil && !sender.programs {
+		return o.of(sender)
 	}
-	return other
+	return o.of(other)
 }
 
-// connecting returns the program that is opening a TCP connection right now.
+// candidate is a process that could have made a connection, and whether others
+// could have too.
+type candidate struct {
+	first               owner
+	name                string
+	programs, processes bool // several
+}
+
+func (c *candidate) add(by owner) {
+	switch name := by.name(); {
+	case c.first.t == nil:
+		c.first, c.name = by, name
+	case by.t != c.first.t:
+		c.processes = true
+		c.programs = c.programs || name != c.name
+	}
+}
+
+// of returns the process, or only the program if it could be several processes:
+// evidence about the wrong one is worse than none.
+func (o *owners) of(c candidate) *netwatch.Process {
+	switch {
+	case c.first.t == nil:
+		return nil
+	case c.processes:
+		return &netwatch.Process{App: c.name}
+	}
+	return o.process(c.first)
+}
+
+// connecting returns the process that is opening a TCP connection right now.
 // Its socket is locked until the packet path returns, so its address cannot be
-// asked for. If there are several such programs, the answer is empty.
-func (o *owners) connecting() string {
-	var name string
-	for app, s := range o.sockets(linux.SOCK_STREAM) {
+// asked for. If there are several such programs, the answer is nil.
+func (o *owners) connecting() *netwatch.Process {
+	var c candidate
+	for by, s := range o.sockets(linux.SOCK_STREAM) {
 		if s.State() != linux.TCP_SYN_SENT {
 			continue
 		}
-		if n := app(); name == "" {
-			name = n
-		} else if n != name {
-			return ""
+		if c.add(by); c.programs {
+			return nil
 		}
 	}
-	return name
+	return o.of(c)
 }
 
-// sockets goes through the IP sockets of all processes, each with a function
-// that names the program.
-func (o *owners) sockets(kind linux.SockType) iter.Seq2[func() string, socket.Socket] {
-	return func(yield func(func() string, socket.Socket) bool) {
+// sockets goes through the IP sockets of all processes, each with its
+// owner.
+func (o *owners) sockets(kind linux.SockType) iter.Seq2[owner, socket.Socket] {
+	return func(yield func(owner, socket.Socket) bool) {
 		k := o.kernel.Load()
 		if k == nil {
 			return
@@ -136,7 +160,7 @@ func (o *owners) sockets(kind linux.SockType) iter.Seq2[func() string, socket.So
 	}
 }
 
-func eachSocket(ctx gvcontext.Context, t *kernel.Task, kind linux.SockType, yield func(func() string, socket.Socket) bool) bool {
+func eachSocket(ctx gvcontext.Context, t *kernel.Task, kind linux.SockType, yield func(owner, socket.Socket) bool) bool {
 	var files *kernel.FDTable
 	t.WithMuLocked(func(t *kernel.Task) {
 		// A task that exits has given its table up, but still points at it.
@@ -148,7 +172,7 @@ func eachSocket(ctx gvcontext.Context, t *kernel.Task, kind linux.SockType, yiel
 		return true
 	}
 	defer files.DecRef(ctx)
-	app := func() string { return program(ctx, t) }
+	by := owner{ctx, t}
 	for _, fd := range files.GetFDs(ctx) {
 		file, _ := files.Get(fd)
 		if file == nil {
@@ -158,7 +182,7 @@ func eachSocket(ctx gvcontext.Context, t *kernel.Task, kind linux.SockType, yiel
 		if s, ok := file.Impl().(socket.Socket); ok {
 			family, typ, _ := s.Type()
 			if typ&linux.SOCK_TYPE_MASK == kind && (family == linux.AF_INET || family == linux.AF_INET6) {
-				more = yield(app, s)
+				more = yield(by, s)
 			}
 		}
 		file.DecRef(ctx)
@@ -180,15 +204,30 @@ func address(a linux.SockAddr) netip.AddrPort {
 	return netip.AddrPort{}
 }
 
-// program names the executable. BusyBox is many programs in one file, so there
-// the name of the command follows.
-func program(ctx gvcontext.Context, t *kernel.Task) string {
+// owner is the process of a socket, by its first thread.
+type owner struct {
+	ctx gvcontext.Context
+	t   *kernel.Task
+}
+
+func (o owner) name() string { return program(o.ctx, o.t) }
+
+// memoryOf returns the memory of a process, which stays until DecUsers, or nil
+// if it has ended.
+func memoryOf(t *kernel.Task) *mm.MemoryManager {
 	var memory *mm.MemoryManager
 	t.WithMuLocked(func(t *kernel.Task) {
 		if memory = t.MemoryManager(); memory != nil && !memory.IncUsers() {
 			memory = nil
 		}
 	})
+	return memory
+}
+
+// program names the executable. BusyBox is many programs in one file, so there
+// the name of the command follows.
+func program(ctx gvcontext.Context, t *kernel.Task) string {
+	memory := memoryOf(t)
 	if memory == nil {
 		return ""
 	}

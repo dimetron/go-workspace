@@ -72,8 +72,11 @@ type Moment struct {
 	App     string `json:"app"`
 	Host    string `json:"host"`
 	Address string `json:"address"`
-	Port    string `json:"port"` // such as tcp 443
+	Port    string `json:"port"`             // such as tcp 443
+	SHA256  string `json:"sha256,omitempty"` // of the program's file
 	Usage          // no connections, only data: one from before goes on
+
+	processes []processID // the latest
 }
 
 const (
@@ -89,6 +92,7 @@ type traffic struct {
 	configs *os.File // to the running guest
 	Records map[netwatch.Key]*netwatch.Record
 	history []Moment // the oldest first
+	evidence
 }
 
 // watch starts cmd with the files that --watch-network uses.
@@ -169,6 +173,7 @@ func (t *traffic) add(records []netwatch.Record) {
 		t.Records = map[netwatch.Key]*netwatch.Record{}
 	}
 	for _, r := range records {
+		t.collect(r)
 		t.remember(r)
 		if old := t.Records[r.Key()]; old != nil {
 			old.Add(r)
@@ -189,15 +194,16 @@ func (t *traffic) add(records []netwatch.Record) {
 
 // remember adds a record to the history. The caller holds t.Mu.
 func (t *traffic) remember(r netwatch.Record) {
-	m := Moment{App: r.App, Host: r.Host, Address: r.Address, Port: port(&r)}
+	m := Moment{App: r.App, Host: r.Host, Address: r.Address, Port: port(&r), SHA256: r.SHA256}
 	minute := r.Last.Truncate(time.Minute)
 	for i := len(t.history) - 1; i >= 0; i-- {
 		h := &t.history[i]
 		if h.Last.Before(minute) {
 			break
 		}
-		if h.App == m.App && h.Host == m.Host && h.Port == m.Port && h.Last.Truncate(time.Minute).Equal(minute) {
+		if h.App == m.App && h.Host == m.Host && h.Port == m.Port && h.SHA256 == m.SHA256 && h.Last.Truncate(time.Minute).Equal(minute) {
 			h.add(r)
+			h.madeBy(r.Processes)
 			if r.Address != "" {
 				h.Address = r.Address
 			}
@@ -205,6 +211,7 @@ func (t *traffic) remember(r netwatch.Record) {
 		}
 	}
 	m.add(r)
+	m.madeBy(r.Processes)
 	if len(t.history) >= maxHistory {
 		t.history = slices.Delete(t.history, 0, len(t.history)-maxHistory+1)
 	}
@@ -216,6 +223,7 @@ func (t *traffic) clear() {
 	defer t.Mu.Unlock()
 	clear(t.Records)
 	t.history = nil
+	t.evidence = evidence{}
 }
 
 func (t *traffic) list() Traffic {
@@ -227,7 +235,7 @@ func (t *traffic) list() Traffic {
 		records = append(records, r)
 	}
 	slices.SortFunc(records, func(a, b *netwatch.Record) int {
-		return cmp.Or(strings.Compare(a.App, b.App), strings.Compare(a.Host, b.Host), strings.Compare(a.Protocol, b.Protocol), cmp.Compare(a.Port, b.Port))
+		return cmp.Or(strings.Compare(a.App, b.App), strings.Compare(a.Host, b.Host), strings.Compare(a.Protocol, b.Protocol), cmp.Compare(a.Port, b.Port), a.Last.Compare(b.Last))
 	})
 	for _, r := range records {
 		if n := len(out.Programs); n == 0 || out.Programs[n-1].App != r.App {
@@ -238,7 +246,9 @@ func (t *traffic) list() Traffic {
 			p.Hosts = append(p.Hosts, Host{Host: r.Host, Address: r.Address, Verdict: t.verdict(r.App, r.Host, r.Address)})
 		}
 		h := &p.Hosts[len(p.Hosts)-1]
-		h.Ports = append(h.Ports, port(r))
+		if p := port(r); !slices.Contains(h.Ports, p) { // twice if the program's file changed
+			h.Ports = append(h.Ports, p)
+		}
 		h.add(*r)
 		p.add(*r)
 	}
