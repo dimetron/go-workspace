@@ -123,6 +123,7 @@ setTimeout(() => { if (!at("#tabs .tab:not([hidden])")) at("#add").click(); }, 2
 setTimeout(() => at(`#rail [data-view=${q.get("view")}]`).click(), 3000);
 setTimeout(() => {
   if (q.get("sheet")) [...document.querySelectorAll(".sections button")].find((b) => b.offsetParent && b.textContent.startsWith(q.get("sheet")))?.click();
+  if (q.get("part")) [...document.querySelectorAll("button")].find((b) => b.offsetParent && b.textContent === q.get("part"))?.click();
   if (q.get("tab")) at(`#${q.get("tab")}`).click();
   if (q.get("view") === "projects") [...document.querySelectorAll("#projects button")].find((b) => b.textContent.startsWith("shop"))?.click();
   if (q.get("view") === "netrules") document.querySelectorAll("#netrules .program .pick")[q.get("pick") ?? 0]?.click();
