@@ -61,6 +61,8 @@ made-up projects and figures.
 
 ![Docker in a workspace, with three running containers](images/containers.png)
 
+![Ports of the cluster that are forwarded, two of them each time the workspace starts](images/ports.png)
+
 ![The interfaces of a workspace, and which addresses go through the Mac](images/network.png)
 
 - **Ports of a workspace open on the Mac, and on a Mac they are open to your network too**: gvx offers

@@ -22,6 +22,7 @@ var shots = [][2]string{
 	{"workspaces", "view=desk"},
 	{"projects", "view=projects"},
 	{"containers", "view=addons"},
+	{"ports", "view=addons&sheet=Kubernetes&part=Ports"},
 	{"network", "view=network&sheet=Interfaces"},
 	{"rules", "view=netrules"},
 	{"resources", "view=resources&tab=sum-disk"},

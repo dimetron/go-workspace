@@ -119,7 +119,8 @@ browser tab → 127.0.0.1:random port, password → Unix socket → SOCKS5 in th
 ```
 
 The Mac's own network is not involved, also not for DNS. The proxy in the guest starts with the first
-browser tab or forwarded port.
+browser tab or forwarded port. `localhost`, and any name under it such as `shop.localhost`, is the
+workspace, except for the port of a forward, which leads to the cluster as it does on the Mac.
 
 ## Other programs through a workspace
 

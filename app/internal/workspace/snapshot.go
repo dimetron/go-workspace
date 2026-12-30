@@ -181,6 +181,7 @@ func (w *Workspaces) copySettings(from, to string) (Workspace, error) {
 	}
 	s := w.list[i]
 	s.ID, s.Name, s.Identity, s.SSHConfig, s.Shares = to, w.list[j].Name, false, false, nil
+	s.Forwards = nil     // only one workspace can have a port
 	s.Access = &Access{} // like any new workspace
 	s.Net.Policy.Rules = slices.Clone(s.Net.Policy.Rules)
 	s.Net.Names, s.Net.DNS = slices.Clone(s.Net.Names), slices.Clone(s.Net.DNS)

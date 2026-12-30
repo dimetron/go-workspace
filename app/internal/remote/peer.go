@@ -41,7 +41,7 @@ const notForOthers = " cannot be used from another Mac"
 var peerMethods = map[string][]string{
 	"Workspaces": {
 		"List", "Create", "Delete", "Start", "Stop", "Pause", "Resume", "Status", "SetAutoStart", "SetAccess",
-		"AddOns", "AddOn", "Container", "DeleteImage", "Ports", "Forward", "StopForward",
+		"AddOns", "AddOn", "Container", "DeleteImage", "Ports", "Forward", "StopForward", "KeepForward",
 		"DockerConfig", "SetDockerConfig", "RestoreDockerConfig", "K3sVersions", "SetK3sVersion",
 		"Interfaces", "Resolve", "SetNet", "Traffic", "TrafficHistory", "ClearTraffic", "MacInterfaces", "PhoneState",
 		"Identity", "SetIdentity", "Shares", "Unshare",

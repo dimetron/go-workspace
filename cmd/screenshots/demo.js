@@ -9,6 +9,7 @@ const net = (rules = []) => ({
   plan: { rest: "mac", mac: "192.168.1.0/24", phone: "203.0.113.0/24" }, iphone: { on: true, interface: "" },
   policy: { deny: false, cluster: true, rules }, names: [{ name: "db.example.com", address: "192.168.1.20" }], dns: [],
 });
+const port = (name, number) => ({ kind: "service", namespace: "default", name, port: number, label: "http", scheme: "http" });
 const workspace = (id, name, rules) => ({ id, name, settings: { network: "open" }, net: net(rules), autoStart: { docker: true, k3s: true }, access: { docker: true, k3s: true, tailscale: false } });
 const shop = workspace("shop", "shop", [{ app: "", host: "telemetry.example.com", allow: false }, { app: "/usr/bin/node", host: "registry.npmjs.org", allow: true }]);
 const docs = workspace("docs-site", "docs-site"), trial = workspace("trial", "agent-trial");
@@ -54,7 +55,10 @@ const answers = {
     registry: { state: "stopped", version: "3", address: "localhost:5000", images: [] }, tailscale: { state: "stopped" },
     access: { docker: true, k3s: true, tailscale: false }, dockerHost: "unix:///Users/you/Library/Caches/go-workspace/workspaces/shop/docker.sock", kubeconfig: "/Users/you/Library/Caches/go-workspace/workspaces/shop/kubeconfig.yaml", jobs: {},
   },
-  "Workspaces.Ports": { ports: [], forwards: [] },
+  "Workspaces.Ports": {
+    ports: [port("shop", 8080), port("payments", 9090)],
+    forwards: [{ ...port("shop", 8080), local: 8080, kept: true }, { ...port("payments", 9090), local: 9090, kept: true, problem: "port 9090 is in use on this Mac, choose another one" }, { ...port("payments", 9090), local: 52114, kept: false }],
+  },
   "Workspaces.K3sVersions": { installed: "v1.36.1+k3s1", versions: [{ version: "v1.36.1+k3s1", channels: ["stable"] }] },
   "Workspaces.Snapshots": [], "Workspaces.Shares": [],
   "Workspaces.SnapshotSpace": { size: 1 * GB, count: 2, each: [{ workspace: "shop", size: 1 * GB, count: 2, held: {} }] },
@@ -119,6 +123,7 @@ setTimeout(() => { if (!at("#tabs .tab:not([hidden])")) at("#add").click(); }, 2
 setTimeout(() => at(`#rail [data-view=${q.get("view")}]`).click(), 3000);
 setTimeout(() => {
   if (q.get("sheet")) [...document.querySelectorAll(".sections button")].find((b) => b.offsetParent && b.textContent.startsWith(q.get("sheet")))?.click();
+  if (q.get("part")) [...document.querySelectorAll("button")].find((b) => b.offsetParent && b.textContent === q.get("part"))?.click();
   if (q.get("tab")) at(`#${q.get("tab")}`).click();
   if (q.get("view") === "projects") [...document.querySelectorAll("#projects button")].find((b) => b.textContent.startsWith("shop"))?.click();
   if (q.get("view") === "netrules") document.querySelectorAll("#netrules .program .pick")[q.get("pick") ?? 0]?.click();
