@@ -73,7 +73,7 @@ func main() {
 	browser := &browser.Browser{Workspaces: workspaces, Remotes: remotes, Projects: projects, Window: func() unsafe.Pointer { return window.NativeWindow() }}
 	app := application.New(application.Options{
 		Name:        "go-workspace",
-		Description: "Linux workspaces with projects, containers and WiFi",
+		Description: "Linux workspaces with projects and containers",
 		Services: []application.Service{
 			application.NewService(workspaces), application.NewService(browser), application.NewService(projects),
 			application.NewService(board), application.NewService(remotes), application.NewService(links),

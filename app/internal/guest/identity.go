@@ -106,7 +106,7 @@ func (g *Guest) Lend(ctx context.Context, on, config bool) Identity {
 	}
 	g.identity.Agent, g.identity.Keys = agentName(socket), keys
 	relay, stop := context.WithCancel(context.Background())
-	cmd = g.input(relay, p, "wifi", "agent", AgentInGuest)
+	cmd = g.input(relay, p, helperInGuest, "agent", AgentInGuest)
 	in, err := cmd.StdoutPipe()
 	if err == nil {
 		out, perr := cmd.StdinPipe()

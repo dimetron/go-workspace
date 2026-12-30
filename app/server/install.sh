@@ -45,13 +45,13 @@ else
   echo "Building the Linux image. This downloads about 700 MB and takes some minutes."
   work=$(mktemp -d "$here/build.XXXXXX")
   trap 'rm -rf "$work"' EXIT
-  "$new/go-workspace" run --usb=none --pull=never --cache-dir "$work/cache" -v "$here/src:/src:ro" -v "$work:/out" -v layers:/var/lib/containers \
+  "$new/go-workspace" run --pull=never --cache-dir "$work/cache" -v "$here/src:/src:ro" -v "$work:/out" -v layers:/var/lib/containers \
     "$here/base.tar" sh /src/guest/build-image --build-arg "ALPINE=$(cat "$here/ALPINE")" --build-arg "ARCH=$arch" ||
     fail "the image could not be built"
   mv "$work/image.tar" "$new/linux/image.tar"
 fi
 chmod 644 "$new/linux/image.tar"
-"$new/go-workspace" run --usb=none --net=none --pull=never --cache-dir "$new/linux/cache" "$new/linux/image.tar" true ||
+"$new/go-workspace" run --net=none --pull=never --cache-dir "$new/linux/cache" "$new/linux/image.tar" true ||
   fail "a workspace cannot run on this machine; see the message above"
 
 systemctl --user stop go-workspace.service 2>/dev/null || true

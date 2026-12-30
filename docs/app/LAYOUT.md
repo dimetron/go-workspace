@@ -23,12 +23,12 @@ remotes.json                    the servers that were added; their keys are in t
 links.json, links.pem           links to this Mac (only the hash of each secret), and its certificate
 workspaces/ID/                  "main" for the first one
 ├── volumes/                    the disks of the workspace
-│   ├── go-wifi-projects.ext4   /projects
-│   ├── go-wifi-home.ext4       /root: settings, logins and history of programs
-│   ├── go-wifi-docker.ext4     Docker's data, and the images that k3s shares
-│   ├── go-wifi-k3s.ext4        the cluster and its volumes
-│   ├── go-wifi-registry.ext4   the image registry
-│   └── go-wifi-packages.ext4   programs of Docker and k3s
+│   ├── go-workspace-projects.ext4   /projects
+│   ├── go-workspace-home.ext4       /root: settings, logins and history of programs
+│   ├── go-workspace-docker.ext4     Docker's data, and the images that k3s shares
+│   ├── go-workspace-k3s.ext4        the cluster and its volumes
+│   ├── go-workspace-registry.ext4   the image registry
+│   └── go-workspace-packages.ext4   programs of Docker and k3s
 ├── snapshots/DATE-TIME/        copies of volumes/ that share unchanged blocks
 └── system                      the Linux image that it last started with
 ```
@@ -50,7 +50,7 @@ k3s-channels.json               the list of k3s versions
 
 | | |
 |---|---|
-| WiFi passwords, keys of servers | login keychain |
+| Keys of servers | login keychain |
 | `$TMPDIR/go-workspace-*` | control sockets of running workspaces |
 | `~/.docker/contexts`, `~/.kube/config` | an entry `go-workspace`, only while "Use this workspace for docker and kubectl on this Mac" is on and it runs |
 
@@ -75,11 +75,11 @@ app/internal/          one package for each part:
   command              answers the command line tool
   keychain, cocoa, applog   passwords, calls to macOS, the log
 cmd/go-workspace       the helper, also usable as a command line tool
-cmd/wifi               the WiFi program in the guest
+cmd/go-workspace-guest the helper in the guest: SSH agent, proxy, routes, state of add-ons
 Dockerfile, apk.list   what is in linux/image.tar
 cmd/mkimage            makes the small image that builds it
 guest/addon            installs and runs Docker, k3s and the registry
-internal/              USB, radio driver, WPA, network rules
+internal/              network rules, routes, the phone link, the SSH agent
 linux/                 all parts of the Linux image
 docs/                  this folder; one ADR.md for each component
 build/go-workspace.app the result of `task app`

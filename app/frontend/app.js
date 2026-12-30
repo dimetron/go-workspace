@@ -74,11 +74,7 @@ const record = (info) => ({
   ...info,
   host: hostOf(info.id), // the server that it is on, or empty for this Mac
   status: { state: "stopped" },
-  wifi: { state: "off" },
   applied: "", // the settings that it was started with
-  networks: [], // the last scan
-  scanning: false,
-  heard: ["Scan to list the networks around you. It takes about 10 seconds.", false],
   busy: { docker: "", k3s: "", registry: "" }, // what is being done
   failed: { docker: "", k3s: "", registry: "" }, // why the last action failed
   addons: null,
@@ -93,7 +89,7 @@ const record = (info) => ({
   last: {}, // the last active tab of each project
   autoStart: { docker: false, k3s: false, registry: false, ...info.autoStart },
   access: info.access ?? null, // what may be used; an app from before that choice does not say
-  net: { plan: { rest: "", mac: "", wifi: "", phone: "" }, ...info.net, iphone: { on: false, interface: "", ...info.net?.iphone }, policy: { deny: false, ...info.net?.policy, rules: info.net?.policy?.rules ?? [] }, names: info.net?.names ?? [], dns: info.net?.dns ?? [] },
+  net: { plan: { rest: "", mac: "", phone: "" }, ...info.net, iphone: { on: false, interface: "", ...info.net?.iphone }, policy: { deny: false, ...info.net?.policy, rules: info.net?.policy?.rules ?? [] }, names: info.net?.names ?? [], dns: info.net?.dns ?? [] },
   open: new Set(), // the programs whose hosts are shown
 });
 // known returns the record of a workspace. A new one may be announced before
@@ -118,7 +114,7 @@ const siblings = (w) => workspaces.filter((o) => o.host === w.host);
 // shows instead, if any.
 const macs = new Map();
 function macAt(host) {
-  if (!macs.has(host)) macs.set(host, { id: host ? `${host}:@mac` : "@mac", name: "Terminal", host, project: "", last: {}, wifi: { state: "off" } });
+  if (!macs.has(host)) macs.set(host, { id: host ? `${host}:@mac` : "@mac", name: "Terminal", host, project: "", last: {} });
   return macs.get(host);
 }
 let onMac = null;
@@ -157,13 +153,9 @@ function selectWorkspace(w, name = w.project) {
   now = w;
   w.project = name;
   if (other) {
-    chosen = null;
     fillSettings();
-    drawNetworks();
-    drawWiFi();
     drawAddons();
     refreshAddons();
-    if (!$("wifi").hidden) refreshSaved();
     fillNetwork();
     if (!$("network").hidden) refreshNetwork();
     if (!$("sandbox").hidden) { resourceScreen.workspace(); refreshIdentity(); refreshShares(); }
@@ -565,8 +557,8 @@ sure($("delete").querySelector("button"), "Delete everything in it?", () => dele
 
 // --- screens ---
 
-const titles = { projects: "Projects", wifi: "WiFi", network: "Network", addons: "Containers", resources: "Resources", sandbox: "Workspace settings", computers: "Remote servers" };
-const scoped = ["wifi", "network", "addons", "sandbox"]; // about the selected workspace
+const titles = { projects: "Projects", network: "Network", addons: "Containers", resources: "Resources", sandbox: "Workspace settings", computers: "Remote servers" };
+const scoped = ["network", "addons", "sandbox"]; // about the selected workspace
 let shown = "desk";
 
 function view(name) {
@@ -585,7 +577,6 @@ function view(name) {
   if (name === "desk") active?.show();
   else active?.hide?.();
   if (name === "addons") refreshAddons();
-  if (name === "wifi") refreshSaved();
   if (name === "network") { fillNetwork(); refreshNetwork(); }
   if (name === "projects") projectScreen.show();
   if (name === "resources") resourceScreen.show();
@@ -636,13 +627,9 @@ for (const b of document.querySelectorAll("[data-view]")) {
 
 // --- settings ---
 
-const read = () => ({
-  adapter: form.elements.adapter.checked,
-  network: form.elements.network.value,
-});
+const read = () => ({ network: form.elements.network.value });
 
 function fillSettings() {
-  form.elements.adapter.checked = now.settings.adapter;
   form.elements.network.value = now.settings.network || "open";
   $("delete").hidden = siblings(now).length < 2;
   settingsChanged();
@@ -651,13 +638,12 @@ function fillSettings() {
 function settingsChanged() {
   now.settings = read();
   sheet.network.hint("access", { open: "Everything", local: "Chosen subnets", internet: "Internet only", none: "Nothing" }[now.settings.network]);
-  sheet.wifi.hint("adapter", now.settings.adapter ? "Attached" : "Not attached", now.settings.adapter);
   document.querySelector(".apply").hidden = !running() || applying(now) === now.applied;
 }
 
 // applying is what only a restart can change. With limited access, that
 // includes the list of subnets.
-const applying = (w) => JSON.stringify([w.settings, w.settings.network === "local" ? w.net.plan.mac : ""]);
+const applying = (w) => JSON.stringify([w.settings.network || "open", w.settings.network === "local" ? w.net.plan.mac : ""]);
 
 async function start(w = now) {
   w.applied = applying(w);
@@ -665,7 +651,7 @@ async function start(w = now) {
   try {
     await call("Start", w.id, w.settings);
   } catch (error) {
-    trouble = reason(error); // for example, that the adapter is in use
+    trouble = reason(error);
   }
   const status = await call("Status", w.id).catch(() => w.status); // a server can go away
   showStatus(w, trouble && status.state === "stopped" ? { ...status, error: trouble } : status);
@@ -693,20 +679,20 @@ async function hold(w = now) {
 function showStatus(w, next) {
   const was = w.status.state;
   w.status = next;
-  if (running(w)) w.applied ||= applying(w); // something else started it
-  if (running(w) && was !== "running") resourceScreen.measureSnapshots(); // the first start after an update takes one
-  else if (next.state !== "starting" && !paused(w)) w.applied = "";
+  if (running(w)) {
+    w.applied ||= applying(w); // something else started it
+    if (was !== "running") resourceScreen.measureSnapshots(); // the first start after an update takes one
+  } else if (next.state !== "starting" && !paused(w)) w.applied = "";
   if (!running(w) && !paused(w)) {
     for (const tab of tabs.filter((t) => t.w === w)) closeTab(tab, true);
     w.asking = null;
     w.addons = null;
-    w.networks = [];
   }
   if (w === now) {
     drawWorkspaces();
     drawStatus();
     settingsChanged();
-    if (was !== w.status.state) { refreshAddons(); drawNetworks(); openPanel(); refreshNetwork(); if (shown === "desk") active?.show(); }
+    if (was !== w.status.state) { refreshAddons(); openPanel(); refreshNetwork(); if (shown === "desk") active?.show(); }
   } else drawWorkspaces();
   if (running(w) && was !== "running") {
     refreshProjects(w);
@@ -726,11 +712,9 @@ function drawStatus() {
   $("power-note").textContent = error ? sentence(error) : on ? "Running." : { starting: "Starting…", paused: "Paused. Programs keep their memory and go on when you resume.", away: `Not connected to ${macOf()}.` }[state] ?? "Stopped.";
   $("power-note").classList.toggle("bad", Boolean(error));
   $("add").disabled = $("browse").disabled = !running();
-  $("scan").disabled = now.scanning || !on || !now.status.adapter || now.wifi.state !== "off";
   sheet.sandbox.hint("general", { running: "Running", starting: "Starting", paused: "Paused", away: "Not connected" }[state] ?? "Stopped", on);
   $("delete").hidden = siblings(now).length < 2 || state === "away";
   markMac();
-  drawNote();
   drawPhoneLink();
   drawTitle();
   notice();
@@ -1127,7 +1111,6 @@ async function openBrowser(address = "") {
   const { id, run } = native;
   const draw = native.draw = () => {
     const { page, trouble } = native;
-    const wifi = tab.w.wifi ?? {};
     get(".trouble").textContent = trouble || (page.url ? "" : "Enter an address above to open a page.");
     get(".servers").hidden = Boolean(trouble || page.url);
     get(".back").disabled = !page.back;
@@ -1136,8 +1119,7 @@ async function openBrowser(address = "") {
     get(".reload use").setAttribute("href", page.loading ? "#i-close" : "#i-reload");
     get(".reload").title = page.loading ? "Stop" : "Reload";
     get(".reload").setAttribute("aria-label", get(".reload").title);
-    get(".via").textContent = page.file ? "File" : wifi.state === "connected" ? `via ${wifi.ssid}` : `via ${macOf(tab.w)}`;
-    get(".via").classList.toggle("wifi", !page.file && wifi.state === "connected");
+    get(".via").textContent = page.file ? "File" : `via ${macOf(tab.w)}`;
     tab.label.textContent = page.title || page.file?.split("/").pop() || "Browser";
     tab.pick.title = page.title || "";
     if (document.activeElement !== bar.address && page.url && !trouble) bar.address.value = page.file || page.url;
@@ -1510,7 +1492,7 @@ const amount = (n) => {
 const usage = (u) => [u.received && `${amount(u.received)} down`, u.sent && `${amount(u.sent)} up`, u.denied && `${u.denied} denied`].filter(Boolean).join(", ");
 
 // The path of a program tells it apart; its name is what people know.
-const appName = (app) => (!app ? "Unknown program" : app === "/usr/local/bin/wifi" ? "Browser tabs and WiFi" : app.split(/[/:]/).pop());
+const appName = (app) => (!app ? "Unknown program" : app === "/usr/local/bin/go-workspace-guest" ? "Browser tabs" : app.split(/[/:]/).pop());
 
 // saveNet sends the network settings of w, changed by change, and keeps them
 // if they are accepted.
@@ -1744,11 +1726,13 @@ const count = (text) => {
   return [all.length - out && `${all.length - out} listed`, out && `${out} left out`].filter(Boolean).join(", ");
 };
 
+// An older server can say wifi, or nothing, which is the Mac now.
+const restOf = (plan) => (plan.rest === "phone" ? "phone" : "mac");
+
 function fillNetwork() {
   const { plan, dns } = now.net;
-  pathsForm.elements.rest.value = plan.rest || "wifi";
+  pathsForm.elements.rest.value = restOf(plan);
   pathsForm.elements.mac.value = plan.mac;
-  pathsForm.elements.wifi.value = plan.wifi;
   pathsForm.elements.phone.value = plan.phone ?? "";
   pathsForm.elements["phone-on"].checked = now.net.iphone.on;
   pathsForm.elements.interface.replaceChildren(); // drawPhone fills it
@@ -1767,22 +1751,22 @@ function told(f, text, bad = false) {
   note.classList.toggle("bad", bad);
 }
 
-const readPlan = () => ({ rest: pathsForm.elements.rest.value, mac: pathsForm.elements.mac.value, wifi: pathsForm.elements.wifi.value, phone: pathsForm.elements.phone.value });
+const readPlan = () => ({ rest: pathsForm.elements.rest.value, mac: pathsForm.elements.mac.value, phone: pathsForm.elements.phone.value });
 const readPhone = () => ({ on: pathsForm.elements["phone-on"].checked, interface: pathsForm.elements.interface.value });
 const readServers = () => $("servers").elements.dns.value.split(/[\s,;]+/).filter(Boolean);
 
 function editedNetwork() {
-  sheet.network.hint("interfaces", { mac: sentence(macOf()), wifi: "WiFi first", phone: "iPhone first" }[now.net.plan.rest || "wifi"]);
+  sheet.network.hint("interfaces", { mac: sentence(macOf()), phone: "iPhone first" }[restOf(now.net.plan)]);
   sheet.network.hint("names", now.net.names.length ? `${now.net.names.length} pinned` : now.net.dns.length ? "Own servers" : "Automatic");
   const { plan, dns, iphone } = now.net;
-  for (const way of ["mac", "wifi", "phone"]) {
+  for (const way of ["mac", "phone"]) {
     const field = pathsForm.elements[way];
     field.closest("label").querySelector(".found").textContent = count(field.value);
     field.rows = Math.min(Math.max(field.value.split("\n").length, 3), 10);
   }
   for (const name of ["phone", "interface"]) pathsForm.elements[name].disabled = !pathsForm.elements["phone-on"].checked;
-  pathsForm.elements.rest[2].disabled = !pathsForm.elements["phone-on"].checked;
-  pathsForm.querySelector(".save button").disabled = JSON.stringify([readPlan(), readPhone()]) === JSON.stringify([{ rest: plan.rest || "wifi", mac: plan.mac, wifi: plan.wifi, phone: plan.phone ?? "" }, iphone]);
+  pathsForm.elements.rest[1].disabled = !pathsForm.elements["phone-on"].checked;
+  pathsForm.querySelector(".save button").disabled = JSON.stringify([readPlan(), readPhone()]) === JSON.stringify([{ rest: restOf(plan), mac: plan.mac, phone: plan.phone ?? "" }, iphone]);
   $("servers").querySelector(".save button").disabled = readServers().join() === dns.join();
 }
 pathsForm.oninput = $("servers").oninput = editedNetwork;
@@ -1859,7 +1843,7 @@ $("resolve").onclick = async () => {
   $("resolve").disabled = !running();
 };
 
-const linkName = (dev) => ({ eth0: macOf(), phone0: "the iPhone", wlan0: now.wifi.ssid ? `WiFi (${now.wifi.ssid})` : "WiFi", docker0: "Docker", cni0: "k3s", lo: "Linux itself" }[dev] ?? dev);
+const linkName = (dev) => ({ eth0: macOf(), phone0: "the iPhone", docker0: "Docker", cni0: "k3s", lo: "Linux itself" }[dev] ?? dev);
 
 const facts = (link) => {
   const of = (family) => link.addr_info.filter((a) => a.family === family).map((a) => `${a.local}/${a.prefixlen}`).join(", ");
@@ -1880,8 +1864,7 @@ function drawLinks({ links, routes, dns }) {
     known.push(box.dataset.link);
     const via = routes.find((r) => r.dev === box.dataset.link && r.gateway)?.gateway;
     const list = link ? [...facts(link), via && ["Gateway", via]].filter(Boolean)
-      : [["Status", !running() ? "The workspace is stopped" : box.dataset.way === "wifi" ? "Not connected" : box.dataset.way === "phone" ? "Switched off" : "Switched off under Access"]];
-    if (link && box.dataset.way === "wifi" && now.wifi.ssid) list.unshift(["Network", now.wifi.ssid]);
+      : [["Status", !running() ? "The workspace is stopped" : box.dataset.way === "phone" ? "Switched off" : "Switched off under Access"]];
     box.querySelector("dl").replaceChildren(...list.flatMap(([k, v]) => [element("dt", "", k), element("dd", "", v)]));
   }
   $("other-links").replaceChildren(...links.filter((l) => !known.includes(l.ifname) && !l.ifname.startsWith("veth")).map((l) => {
@@ -1997,7 +1980,7 @@ async function refreshNetwork() {
   refreshProxy();
   refreshPhone();
   $("resolve").disabled = !running();
-  $("network-note").textContent = now.wifi.problem ? sentence(now.wifi.problem) : "";
+  $("network-note").textContent = "";
   $("network-note").classList.add("bad");
   if ($("network").hidden) return;
   if (!running()) { drawLinks({ links: [], routes: [], dns: [] }); return; }
@@ -2010,190 +1993,6 @@ async function refreshNetwork() {
   }
 }
 $("refresh-network").onclick = refreshNetwork;
-
-// --- WiFi ---
-
-let chosen = null; // the BSSID whose connect form is open
-let saved = new Set(); // names with a password in the keychain
-
-function note(w, text, bad = false) {
-  w.heard = [text, bad];
-  if (w === now) drawNote();
-}
-
-function drawNote() {
-  const missing = now.status.missing;
-  $("scan-note").textContent = missing
-    ? "The USB WiFi adapter is not plugged in. Everything but WiFi works without it. To use it, plug it in, then stop and start this workspace."
-    : now.heard[0];
-  $("scan-note").classList.toggle("bad", !missing && now.heard[1]);
-  $("progress").hidden = !now.scanning;
-}
-
-async function scan() {
-  const w = now;
-  w.scanning = true;
-  $("progress").className = "progress timed";
-  note(w, "Listening on every channel…");
-  drawStatus();
-  try {
-    w.networks = (await call("Scan", w.id)) ?? [];
-    note(w, w.networks.length === 0 ? "No networks heard. Move the adapter and scan again."
-      : `${w.networks.length} heard at ${new Date().toLocaleTimeString()}. Select one to connect.`);
-  } catch (error) {
-    note(w, sentence(reason(error)), true);
-  }
-  w.scanning = false;
-  drawNote();
-  drawStatus();
-  await refreshSaved();
-}
-
-async function refreshSaved() {
-  try {
-    saved = new Set(await on(now.host, "SavedNetworks"));
-  } catch { /* without the keychain, ask for passwords */ }
-  $("known").querySelector(".note").textContent = saved.size ? `Kept in the Keychain of ${macOf()}, for all workspaces.` : "No passwords saved.";
-  sheet.wifi.hint("passwords", saved.size ? `${saved.size} saved` : "None");
-  $("known").querySelector("ul").replaceChildren(...[...saved].sort().map((name) => {
-    const li = element("li");
-    const forget = element("button", "", "Forget");
-    forget.setAttribute("aria-label", `Forget the password of ${name}`);
-    forget.onclick = () => forgetNetwork(name);
-    li.append(element("span", "text", name), forget);
-    return li;
-  }));
-  drawNetworks();
-}
-
-async function forgetNetwork(name) {
-  await on(now.host, "Forget", name).catch((error) => note(now, reason(error), true));
-  refreshSaved();
-}
-
-function drawNetworks() {
-  // Keep a form that somebody is typing a password in.
-  if (document.activeElement?.closest?.(".join") && now.networks.some((n) => n.bssid === chosen)) return;
-  $("networks").replaceChildren(...now.networks.flatMap((n) => (n.bssid === chosen ? [row(n), joinRow(n)] : [row(n)])));
-  drawNote();
-}
-
-// Names come from strangers' access points: only ever set them as text.
-function row(network) {
-  const { wifi } = now;
-  const li = element("li", "network");
-  li.classList.toggle("open", network.bssid === chosen);
-  li.classList.toggle("on", network.bssid === wifi.bssid);
-  const button = element("button");
-  button.setAttribute("aria-expanded", network.bssid === chosen);
-  button.title = `${network.bssid}, 802.11${network.standard}, ${network.width_mhz} MHz`;
-  const secured = network.security !== "open";
-  const text = element("span", "text");
-  text.append(
-    element("b", network.ssid ? "" : "unnamed", network.ssid || "Hidden network"),
-    element("small", "", `${secured ? network.security : "Open"} · channel ${network.channel} · ${network.signal_dbm} dBm`),
-  );
-  button.append(signal(network.signal_dbm), text);
-  if (network.bssid === wifi.bssid) button.append(icon("check"));
-  else if (secured) button.append(icon("lock"));
-  button.onclick = () => {
-    chosen = chosen === network.bssid ? null : network.bssid;
-    drawNetworks();
-    const open = document.querySelector(".join");
-    open?.scrollIntoView({ block: "nearest" });
-    (open?.querySelector("input[type=password]:not([hidden] *)") ?? document.querySelector(".network.open button"))?.focus();
-  };
-  li.append(button);
-  return li;
-}
-
-// Four bars, as on a phone. The exact figure is in the text.
-function signal(dbm) {
-  const svg = icon("");
-  svg.replaceChildren();
-  svg.setAttribute("viewBox", "0 0 20 20");
-  svg.classList.add("signal");
-  [-85, -75, -67, -55].forEach((least, i) => {
-    const bar = document.createElementNS(svg.namespaceURI, "rect");
-    const height = 4 + i * 4;
-    for (const [k, v] of Object.entries({ x: 1.5 + i * 4.5, y: 18 - height, width: 3, height, rx: 1 })) bar.setAttribute(k, v);
-    bar.classList.toggle("lit", dbm >= least);
-    svg.append(bar);
-  });
-  return svg;
-}
-
-function joinRow(network) {
-  const w = now;
-  const li = $("join").content.firstElementChild.cloneNode(true);
-  const get = (selector) => li.querySelector(selector);
-  const problem = network.ssid ? network.problem : "Hidden networks are not supported.";
-  const secured = network.security !== "open";
-  const known = saved.has(network.ssid);
-  get(".problem").hidden = !problem;
-  get(".problem").textContent = problem ? sentence(problem) : "";
-  get(".password").hidden = get(".remember").hidden = Boolean(problem) || !secured || known;
-  get(".saved").hidden = Boolean(problem) || !secured || !known;
-  get(".open").hidden = Boolean(problem) || secured;
-  get(".connect").hidden = Boolean(problem);
-  get(".link").onclick = (event) => { event.currentTarget.blur(); forgetNetwork(network.ssid); };
-  const fields = get("form");
-  fields.onsubmit = async (event) => {
-    event.preventDefault();
-    const password = fields.password.value;
-    if (secured && !known && password.length < 8) {
-      get(".problem").hidden = false;
-      get(".problem").classList.add("bad");
-      get(".problem").textContent = "A WiFi password has at least 8 characters.";
-      fields.password.focus();
-      return;
-    }
-    document.activeElement?.blur();
-    try {
-      await call("Connect", w.id, {
-        ssid: network.ssid, bssid: network.bssid, channel: network.channel,
-        secured, password, remember: fields.remember.checked,
-      });
-    } catch (error) {
-      note(w, sentence(reason(error)), true);
-    }
-  };
-  return li;
-}
-
-function showWiFi(w, next) {
-  const was = w.wifi;
-  w.wifi = next;
-  const on = next.state !== "off";
-  const settled = was.state !== next.state && (!on || next.state === "connected");
-  if (!on && was.state !== "off") note(w, next.error ? sentence(next.error) : "Disconnected.", Boolean(next.error));
-  if (w !== now) return;
-  if (next.state === "connected" && was.state !== "connected") chosen = null;
-  drawWiFi();
-  drawStatus();
-  if (settled) refreshSaved();
-  if (next.internet === "login" && was.internet !== "login") openBrowser(next.login);
-}
-
-function drawWiFi() {
-  const { wifi } = now;
-  const on = wifi.state !== "off";
-  $("link").hidden = !on;
-  $("link-name").textContent = wifi.ssid ?? "";
-  const internet = { yes: "Internet works", no: "No internet access", login: "Waiting for you to log in" }[wifi.internet];
-  $("link-state").classList.toggle("bad", Boolean(wifi.error));
-  $("link-state").textContent = {
-    searching: "Looking for the network…",
-    joining: "Joining…",
-    addressing: "Joined, getting an address…",
-    connected: wifi.error || `${internet ?? "Connected"} · address ${wifi.address?.split("/")[0]}${wifi.link ? ` · ${wifi.link}` : ""} · channel ${wifi.channel} · access point ${wifi.bssid}`,
-  }[wifi.state] ?? "";
-  $("disconnect").textContent = wifi.state === "connected" ? "Disconnect" : "Cancel";
-  $("login").hidden = wifi.internet !== "login";
-  sheet.wifi.hint("networks", wifi.state === "connected" ? wifi.ssid : on ? "Connecting" : "Not connected", wifi.state === "connected");
-  $("wifi-state").classList.toggle("on", wifi.state === "connected");
-  $("wifi-state").lastElementChild.textContent = wifi.state === "connected" ? wifi.ssid : on ? "Connecting…" : "Not connected";
-}
 
 // --- Docker and k3s ---
 
@@ -2746,14 +2545,11 @@ $("from-project").onclick = () => { closeCreate(); projectScreen.create(); };
 
 // --- wiring ---
 
-$("disconnect").onclick = () => call("Disconnect", now.id);
-$("login").onclick = () => openBrowser(now.wifi.login);
 $("browse").onclick = () => openBrowser();
 $("add").onclick = newTerminal;
 $("add-local").onclick = newLocalTerminal;
 $("split-right").onclick = () => split(false);
 $("split-down").onclick = () => split(true);
-$("scan").onclick = scan;
 $("power").onclick = () => (running() || paused() ? stop() : start());
 $("pause").onclick = () => hold();
 $("retry").onclick = () => meet() || (frozen() ? hold() : usable() ? openShell() : now.status.state === "away" ? remotes("Retry", now.host).catch(() => {}) : start());
@@ -2828,7 +2624,6 @@ async function look(host) {
       const next = state?.status ?? { state: "stopped" };
       showStatus(w, next);
     }
-    if (state?.wifi && JSON.stringify(state.wifi) !== JSON.stringify(w.wifi)) showWiFi(w, state.wifi);
   }
   drawWorkspaces();
   computerScreen.draw();
@@ -2864,7 +2659,6 @@ Events.On("projects", ({ data }) => {
 Events.On("addons", ({ data }) => { const w = find(data.workspace); if (w) refreshAddons(w); });
 const find = (id) => workspaces.find((w) => w.id === id);
 Events.On("status", ({ data }) => { const w = find(data.workspace); if (w) showStatus(w, data.status); });
-Events.On("wifi", ({ data }) => { const w = find(data.workspace); if (w) showWiFi(w, data.wifi); if (w === now) refreshNetwork(); });
 
 Events.On("close-tab", () => { if (shown === "desk" && active) closeTab(active); });
 for (const [name, step, app] of [["in", 1, "ZoomIn"], ["out", -1, "ZoomOut"], ["reset", 0, "ZoomReset"]]) {
@@ -2885,7 +2679,7 @@ await init();
 await browser("Reset");
 workspaces.push(...(await on("", "List")).map(record));
 const { states, first } = await on("", "Now");
-for (const s of states) Object.assign(find(s.workspace) ?? {}, { status: s.status, wifi: s.wifi });
+for (const s of states) Object.assign(find(s.workspace) ?? {}, { status: s.status });
 for (const w of workspaces) if (running(w)) w.applied = applying(w);
 try { // settings from before there were workspaces
   const old = JSON.parse(localStorage.getItem("settings"));

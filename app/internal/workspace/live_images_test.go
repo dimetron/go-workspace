@@ -15,7 +15,6 @@ import (
 
 	"go-workspace/app/internal/guest"
 	"go-workspace/app/internal/hostdefault"
-	"go-workspace/app/internal/keychain"
 )
 
 // TestLiveSharedImages checks that Docker and k3s use the same images, that
@@ -38,7 +37,7 @@ func TestLiveSharedImages(t *testing.T) {
 	w := New(Config{
 		Tool:  cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")),
 		Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)

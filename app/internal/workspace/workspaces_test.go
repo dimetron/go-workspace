@@ -17,11 +17,11 @@ func TestWorkspaces(t *testing.T) {
 		return w
 	}
 	w := open()
-	if l := w.List(); len(l) != 1 || l[0].ID != FirstWorkspace || !l[0].Settings.Adapter {
+	if l := w.List(); len(l) != 1 || l[0].ID != FirstWorkspace {
 		t.Fatalf("%+v", l)
 	}
 	a, err := w.Create("Client: Ünïcode & co")
-	if err != nil || !WorkspaceID.MatchString(a.ID) || a.Settings.Adapter {
+	if err != nil || !WorkspaceID.MatchString(a.ID) {
 		t.Fatalf("%+v %v", a, err)
 	}
 	b, _ := w.Create("a very long name that goes on and on")

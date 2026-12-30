@@ -11,7 +11,7 @@ Both are useful in the guest, but they are large and not always wanted.
 **Installed on demand** with Alpine's packages, by `/usr/local/bin/addon` in
 the guest. The app only calls it, and it works in a terminal too.
 
-**The state is read in Go, by `wifi addons`** (`internal/addons`), and the script
+**The state is read in Go, by `go-workspace-guest addons`** (`internal/addons`), and the script
 only starts and stops. The app asks every 10 seconds while its window is visible.
 The script ran docker, kubectl and jq eight times for that: 6.5 s and 2.9 s of CPU
 time in a cluster of 76 pods. The Go code asks the sockets of all four at once:
@@ -31,7 +31,7 @@ from the cache. Remove deletes the program and all its data.
 mount propagation through procfd: invalid argument", which gVisor refuses. With
 crun they run.
 
-**k3s stays on `eth0`.** Its node address must not change when WiFi connects.
+**k3s stays on `eth0`.** Its node address must not change when the iPhone takes over the default route.
 
 **Reachable from the Mac only.** Docker's socket is forwarded to a Unix socket.
 The k3s API gets a free port on `127.0.0.1`. Published container ports open on

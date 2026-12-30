@@ -22,7 +22,7 @@ ordinary macOS process on Apple's hypervisor.
 - **Claude Code and [pi](https://github.com/dimetron/pi-go)** are installed.
 - **Snapshots, pause and duplicates** of a whole workspace.
 - **Workspaces of another computer** in the same window, without SSH.
-- **A USB WiFi adapter** that macOS has no driver for. The driver runs inside the sandbox.
+- **Two ways out:** the network of the Mac, or the mobile data of an iPhone on its USB port, by address.
 
 ## Get started
 
@@ -102,10 +102,8 @@ open build/go-workspace.app
 - **Traffic**, on the right of a workspace: which program talks to which host,
   with rules to allow or deny it. The network inside k3s is allowed by default.
   Right-click the rules to export them to a JSON file.
-- **Network:** interfaces, routes, which addresses go through the Mac or WiFi, DNS
+- **Network:** interfaces, routes, which addresses go through the Mac or the iPhone, DNS
   servers and names with a fixed address.
-- **WiFi:** scan, select a network, enter its password, Connect. Browser tabs
-  use that network while connected. A login page opens by itself.
 - **Tailscale:** once it is allowed, `tailscale up` in a shell joins your tailnet. The login is kept, and Tailscale
   starts with the workspace from then on. A duplicate of the workspace needs a login of its own.
   With `tailscale set --ssh`, `ssh root@NAME` works from your other computers, if the SSH rules
@@ -164,8 +162,7 @@ go-workspace project remove shop            # forgets it and its tasks
 
 ```sh
 task build
-./go-workspace scan                       # networks nearby; listens only
-./go-workspace shell                      # a shell; then: wifi connect NAME
+./go-workspace shell                      # a shell in the image of the app
 ./go-workspace shell --local-subnet 192.168.1.0/24
 ./go-workspace run -it alpine sh          # any image; options as in rungvx
 ```
@@ -223,9 +220,6 @@ covers the Go memory of a process, not the memory of the Linux programs.
 
 ## Limits
 
-- One WiFi adapter model, tested with one adapter and one access point: TP-Link Archer T3U
-  (`2357:012d`, Realtek RTL8822BU). 802.11ac up to 80 MHz: 9 to 18 MB/s measured, with large swings.
-  WPA2-Personal and open networks only.
 - Containers can mount only the folders of the Mac that you share with the workspace.
 - Containers in one workspace share its kernel. Use another workspace for what must be apart.
 
@@ -259,6 +253,10 @@ you use them from the app through Remote servers.
 | `task test:guest` | tests of the guest-only code, in a guest |
 | `task audit` | base image signature and vulnerability scan (grype) |
 
+GitHub runs the tests and builds the app for each change on `main` and each pull request
+([.github/workflows/build.yml](.github/workflows/build.yml)). The disk image is under Artifacts of the
+run. It is signed ad hoc only, so macOS asks before it opens a downloaded one.
+
 The Linux image comes from the [Dockerfile](Dockerfile), with the packages in [apk.list](apk.list): add
 your tools to either, then run `task app`.
 
@@ -266,9 +264,6 @@ your tools to either, then run `task app`.
 
 [MIT](LICENSE). Parts of other projects keep their own licences:
 
-- The WiFi driver is ported from Linux's rtw88 under BSD-3-Clause:
-  [internal/rtl8822b/LICENSE.rtw88](internal/rtl8822b/LICENSE.rtw88).
-- Realtek's firmware is downloaded by the build and is not in this repository. Its licence is in the image.
 - ghostty-web and Ghostty are MIT: `app/frontend/vendor/LICENSE.ghostty-web` and `LICENSE.ghostty`
   (0.4.0-next.66.gf027daf). The text editor's parts are in `LICENSE.editor`.
 - gvx is Apache-2.0. This project uses [a fork](https://github.com/dimetron/gvx) with changes that are

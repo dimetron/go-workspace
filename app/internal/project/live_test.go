@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 	"go-workspace/app/internal/workspace"
 )
 
@@ -29,7 +28,7 @@ func TestLive(t *testing.T) {
 	dir := t.TempDir()
 	w := workspace.New(workspace.Config{
 		Tool: cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")), Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)
@@ -54,7 +53,7 @@ func TestLive(t *testing.T) {
 	}
 
 	// The proxy for browser tabs starts with the first of them.
-	helpers := func() string { return shell(workspace.FirstWorkspace, "pgrep -f '^wifi ' | wc -l") }
+	helpers := func() string { return shell(workspace.FirstWorkspace, "pgrep -f '^go-workspace-guest ' | wc -l") }
 	if n := helpers(); n != "0" {
 		t.Errorf("%s helpers run in a new workspace, want none", n)
 	}

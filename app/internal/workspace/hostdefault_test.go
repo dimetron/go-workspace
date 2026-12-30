@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 )
 
 const userConfig = `# my clusters
@@ -58,7 +57,7 @@ func TestLiveHostDefault(t *testing.T) {
 	}
 	w := New(Config{
 		Tool: cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")), Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: filepath.Join(home, "c"),
-		File: filepath.Join(home, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(home, "workspaces.json"),
 		Emit: func(event string, data any) {
 			if event == "status" {
 				t.Logf("%s %+v", time.Now().Format("15:04:05"), data.(State).Status)

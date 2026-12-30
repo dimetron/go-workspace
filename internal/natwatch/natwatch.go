@@ -54,8 +54,7 @@ type udpOwner struct {
 
 // Attach adds the hooks to cfg. configs delivers a netwatch.Config as JSON on
 // each line, and the first one is read before Attach returns. Records are written
-// to reports, one JSON array on each line. Without NAT, only the WiFi link is
-// covered.
+// to reports, one JSON array on each line. Without NAT there is nothing to watch.
 // closed is a port of the Mac itself that the guest never reaches, or 0.
 func Attach(cfg *gvx.Config, configs io.Reader, reports io.Writer, closed uint16) error {
 	if cfg.NetworkMode != gvx.NetModeNAT && cfg.NetworkMode != gvx.NetModeNone {
@@ -177,7 +176,7 @@ func (h *hooks) tcp(dst netip.AddrPort) bool {
 	if h.watch.MayConnect(dst.Addr()) && !h.isClosed(dst) {
 		return true
 	}
-	h.watch.RefusedVia(h.via, h.owners.connecting(), "tcp", dst)
+	h.watch.Refused(h.via, h.owners.connecting(), "tcp", dst)
 	return false
 }
 
@@ -201,7 +200,7 @@ func (h *hooks) datagram(dst netip.AddrPort) bool {
 			o.app, o.done, o.at = app, true, time.Now()
 			h.mu.Unlock()
 			if !may {
-				h.watch.RefusedVia(h.via, app, "udp", dst)
+				h.watch.Refused(h.via, app, "udp", dst)
 			} else if !appRules {
 				h.note(app, dst)
 			}
@@ -212,7 +211,7 @@ func (h *hooks) datagram(dst netip.AddrPort) bool {
 	switch {
 	case !may:
 		if known {
-			h.watch.RefusedVia(h.via, app, "udp", dst)
+			h.watch.Refused(h.via, app, "udp", dst)
 		}
 		return false
 	case !appRules:
@@ -227,7 +226,7 @@ func (h *hooks) datagram(dst netip.AddrPort) bool {
 }
 
 func (h *hooks) note(app string, dst netip.AddrPort) bool {
-	f := h.watch.OpenVia(h.via, "", app, "udp", dst, nil)
+	f := h.watch.Open(h.via, "", app, "udp", dst, nil)
 	if f == nil {
 		return false
 	}
@@ -255,7 +254,7 @@ func (h *hooks) relay(ctx context.Context, dst string, guest, host net.Conn) err
 	if a, err := netip.ParseAddrPort(host.LocalAddr().String()); err == nil {
 		local = a.Addr().String()
 	}
-	flow := h.watch.OpenVia(h.via, local, h.owners.find("tcp", port, to), "tcp", to, cancel)
+	flow := h.watch.Open(h.via, local, h.owners.find("tcp", port, to), "tcp", to, cancel)
 	if flow == nil {
 		return nil
 	}

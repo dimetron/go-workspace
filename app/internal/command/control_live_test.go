@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"go-workspace/app/internal/keychain"
 	"go-workspace/app/internal/project"
 	"go-workspace/app/internal/proxy"
 	"go-workspace/app/internal/remote"
@@ -33,7 +32,7 @@ func TestLiveCommandLine(t *testing.T) {
 	t.Setenv("HOME", home) // the socket of the user's app stays out of this
 	w := workspace.New(workspace.Config{
 		Tool: filepath.Join(root, "go-workspace"), Image: filepath.Join(root, "linux/image.tar"), Cache: home,
-		File: filepath.Join(home, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(home, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)

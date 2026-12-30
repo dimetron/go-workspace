@@ -13,7 +13,7 @@ import (
 )
 
 // hostProxy speaks SOCKS5 on c, and connects over the network of this computer
-// itself. `wifi proxy` does the same in a workspace.
+// itself. `go-workspace-guest proxy` does the same in a workspace.
 func hostProxy(c net.Conn) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(30 * time.Second))

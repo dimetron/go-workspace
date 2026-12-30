@@ -1,10 +1,8 @@
 package browser
 
 import (
-	"errors"
 	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -54,13 +52,8 @@ func TestGateway(t *testing.T) {
 	if got, _ := talk("wrong"); got != "refused" {
 		t.Errorf("wrong password: %q", got)
 	}
-	got, c := talk(g.password)
-	if got != "hello" {
+	if got, _ := talk(g.password); got != "hello" {
 		t.Errorf("right password: %q", got)
-	}
-	g.reset()
-	if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Errorf("after reset: %v", err)
 	}
 }
 

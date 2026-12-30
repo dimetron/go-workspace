@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 	"go-workspace/internal/netwatch"
 	"go-workspace/internal/routing"
 )
@@ -55,7 +54,7 @@ func TestLivePhone(t *testing.T) {
 	dir := t.TempDir()
 	w := New(Config{
 		Tool: tool, Image: image, Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)
@@ -119,7 +118,7 @@ func TestLivePhone(t *testing.T) {
 		t.Fatalf("timed out: %s (%+v)", what, seen(target))
 	}
 
-	// The link is there, and `wifi phone` gave it its address.
+	// The link is there, and `go-workspace-guest phone` gave it its address.
 	waitFor("phone0 with its address", func() bool {
 		out, _ := sh("ip -4 addr show phone0")
 		return strings.Contains(out, routing.PhoneGuest)

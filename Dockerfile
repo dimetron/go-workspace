@@ -14,7 +14,8 @@ ADD linux/src/alpine-minirootfs-${ALPINE}-${ARCH}.tar.gz /
 ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/go/bin
 
 COPY apk.list /tmp/
-RUN apk add --no-cache $(sed 's/#.*//' /tmp/apk.list) && rm /tmp/apk.list
+# The root filesystem is older than the packages, so its own ones get their fixes too.
+RUN apk upgrade --no-cache && apk add --no-cache $(sed 's/#.*//' /tmp/apk.list) && rm /tmp/apk.list
 # The nftables variants of these commands know fewer matches of this kernel.
 RUN mkdir -p /usr/local/sbin && for t in iptables ip6tables; do for s in "" -save -restore; do \
       ln -s /usr/sbin/$t-legacy$s /usr/local/sbin/$t$s; done; done
@@ -43,9 +44,13 @@ RUN case $(uname -m) in \
 ADD --checksum=sha256:395759c1f7449ef4cdef305a42e820f3c766d6090d142634ebdb049f113168b6 --chmod=644 \
   https://downloads.claude.ai/keys/claude-code.rsa.pub /etc/apk/keys/
 RUN echo https://downloads.claude.ai/claude-code/apk/stable >> /etc/apk/repositories && apk add --no-cache claude-code
-# pi, from its source, as a static program: the released one needs glibc
-COPY guest/build-pi /tmp/
-RUN sh /tmp/build-pi /usr/local/bin/pi && rm /tmp/build-pi
+# pi: https://github.com/dimetron/pi-go/releases
+RUN case $(uname -m) in \
+    aarch64) a=arm64 sum=b295db7a85d6592cdc3eef0245338f228cff925fbdae1b0b15b488e88a41a4c5 ;; \
+    x86_64) a=amd64 sum=ecc5ae37463d27834b7e4a8b02fcf8c2abd880719eb73847272ba929fad7e833 ;; esac && \
+  curl -fsSLo /tmp/pi.tar.gz https://github.com/dimetron/pi-go/releases/download/v0.6.0/pi-go_0.6.0_linux_$a.tar.gz && \
+  echo "$sum  /tmp/pi.tar.gz" | sha256sum -c - && \
+  tar -xzf /tmp/pi.tar.gz -C /usr/local/bin pi && chown root:root /usr/local/bin/pi && rm /tmp/pi.tar.gz
 
 # zsh with Oh My Zsh and Starship
 COPY guest/zsh/zshenv guest/zsh/zshrc guest/zsh/light.zsh guest/zsh/highlighting.zsh /etc/zsh/
@@ -58,8 +63,7 @@ COPY guest/profile.sh /etc/profile.d/shell.sh
 COPY --chmod=755 guest/addon /usr/local/bin/addon
 COPY --chmod=755 guest/tailscale /usr/local/bin/tailscale
 COPY --chmod=755 guest/apk-hook /etc/apk/commit_hooks.d/go-workspace
-COPY linux/src/rtw8822b_fw.bin linux/src/LICENCE.rtlwifi-firmware.txt /lib/firmware/rtw88/
-COPY --chmod=755 linux/src/wifi /usr/local/bin/wifi
+COPY --chmod=755 linux/src/go-workspace-guest /usr/local/bin/go-workspace-guest
 
 # buildah reads the attributes of a link through /proc/self/fd. On a volume, gVisor
 # then looks for the target of an absolute link in the machine that builds, and

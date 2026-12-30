@@ -41,7 +41,6 @@ const notForOthers = " cannot be used from another Mac"
 var peerMethods = map[string][]string{
 	"Workspaces": {
 		"List", "Create", "Delete", "Start", "Stop", "Pause", "Resume", "Status", "SetAutoStart", "SetAccess",
-		"Scan", "Connect", "Disconnect", "SavedNetworks", "Forget",
 		"AddOns", "AddOn", "Container", "DeleteImage", "Ports", "Forward", "StopForward",
 		"DockerConfig", "SetDockerConfig", "RestoreDockerConfig", "K3sVersions", "SetK3sVersion",
 		"Interfaces", "Resolve", "SetNet", "Traffic", "ClearTraffic", "MacInterfaces", "PhoneState",
@@ -59,7 +58,7 @@ var peerMethods = map[string][]string{
 const macFiles = "Mac"
 
 // peerEvents are the events that it hears of.
-var peerEvents = []string{"list", "status", "wifi", "traffic", "addons", "projects", "shares"}
+var peerEvents = []string{"list", "status", "traffic", "addons", "projects", "shares"}
 
 type peerCall struct {
 	Service string            `json:"service"`

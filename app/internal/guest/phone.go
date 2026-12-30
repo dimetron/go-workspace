@@ -38,7 +38,7 @@ func (p PhoneChoice) normalize() (PhoneChoice, error) {
 }
 
 // MacInterface is a network interface of the Mac that phone0 could leave
-// through: Ethernet or WiFi hardware, up, with an IPv4 address.
+// through: Ethernet or Wi-Fi hardware, up, with an IPv4 address.
 type MacInterface struct {
 	Name    string `json:"name"`
 	Label   string `json:"label"` // the name of the port in the network settings, such as iPhone USB
@@ -219,9 +219,9 @@ func (g *Guest) PhoneState(ctx context.Context, n Net, network string) (PhoneSta
 	return st, err
 }
 
-// --- the router of the routes while WiFi is off ---
+// --- the routes to the phone, in the guest ---
 
-// router is one running `wifi phone`.
+// router is one running `go-workspace-guest phone`.
 type router struct {
 	stdin  interface{ Close() error }
 	write  func(string)
@@ -229,15 +229,15 @@ type router struct {
 	done   chan struct{}
 }
 
-// wantRouter reports whether the guest needs `wifi phone`: the phone is on,
-// the workspace runs, and `wifi connect` is not there to apply the routes.
+// wantRouter reports whether the guest needs a router: the phone is on, and the
+// workspace runs.
 func (g *Guest) wantRouter() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.proc != nil && g.net.IPhone.On && g.wifi.State == "off" && !g.holdRouter
+	return g.proc != nil && g.net.IPhone.On && !g.ending
 }
 
-// syncRouter starts or stops `wifi phone` as needed, and gives it the plan.
+// syncRouter starts or stops the router as needed, and gives it the plan.
 func (g *Guest) syncRouter() {
 	g.routerOp.Lock()
 	defer g.routerOp.Unlock()
@@ -280,7 +280,7 @@ func (g *Guest) startRouterLocked() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	cmd := g.Command(ctx, p, "wifi", "phone")
+	cmd := g.Command(ctx, p, helperInGuest, "phone")
 	cmd.Args = append(cmd.Args[:2], append([]string{"-i"}, cmd.Args[2:]...)...) // exec -i
 	stderr := &Tail{Max: 2048}
 	cmd.Stderr = stderr

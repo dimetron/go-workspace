@@ -13,7 +13,7 @@ task test       # unit tests; needs no guest
 task app        # builds build/go-workspace.app; the first image takes about 10 minutes
 ```
 
-There are two Go modules: the root (command line, USB, WiFi, programs of the guest) and
+There are two Go modules: the root (command line, network rules, program in the guest) and
 `app/` (the window). Neither uses cgo. Both take gvx from the fork named in the `replace`
 line of `go.mod`; keep the two lines the same.
 

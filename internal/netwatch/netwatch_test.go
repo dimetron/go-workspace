@@ -70,7 +70,7 @@ func TestWatcher(t *testing.T) {
 	if ok || len(fakes) != 1 || w.MayConnect(fakes[0]) {
 		t.Error("a denied name leads somewhere")
 	}
-	w.Refused("/bin/x", "tcp", netip.AddrPortFrom(fakes[0], 443))
+	w.Refused("", "/bin/x", "tcp", netip.AddrPortFrom(fakes[0], 443))
 	if r := w.Take(); len(r) != 1 || r[0].Host != "bad.test" || r[0].App != "/bin/x" || r[0].Denied != 1 {
 		t.Errorf("%+v", r)
 	}
@@ -83,7 +83,7 @@ func TestWatcher(t *testing.T) {
 
 	// Two names on one address: the name in the connection decides.
 	ended := 0
-	f := w.Open("/bin/x", "tcp", netip.AddrPortFrom(shared, 443), func() { ended++ })
+	f := w.Open("", "", "/bin/x", "tcp", netip.AddrPortFrom(shared, 443), func() { ended++ })
 	if f == nil || f.Identify("tracker.test") || ended != 1 {
 		t.Error("a denied name got through behind a shared address")
 	}
@@ -93,7 +93,7 @@ func TestWatcher(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 
-	f = w.Open("/bin/x", "tcp", netip.AddrPortFrom(good, 443), func() { ended++ })
+	f = w.Open("", "", "/bin/x", "tcp", netip.AddrPortFrom(good, 443), func() { ended++ })
 	if !f.Identify("") {
 		t.Error("denied")
 	}

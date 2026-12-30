@@ -83,20 +83,16 @@ func (b *Browser) Load(id int, address string) error {
 func (b *Browser) show(place, address string) error {
 	g := b.gateways[place]
 	if g == nil {
-		onReroute := func(reset func()) { b.Remotes.OnReroute(place, reset) }
 		if _, _, ok := remote.RemoteID(place); !ok {
-			local, err := b.Workspaces.Guest(place)
-			if err != nil {
+			if _, err := b.Workspaces.Guest(place); err != nil {
 				return err
 			}
-			onReroute = local.OnReroute
 		}
 		var err error
 		if g, err = newGateway(func() (net.Conn, error) { return b.Remotes.Proxy(place) }); err != nil {
 			return err
 		}
 		g.password = "" // Edge has no way to give one
-		onReroute(g.reset)
 		if b.gateways == nil {
 			b.gateways = map[string]*gateway{}
 		}

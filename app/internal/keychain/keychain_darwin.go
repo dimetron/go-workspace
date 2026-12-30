@@ -46,7 +46,7 @@ func loadSecurity() error {
 		s.remove = func(q, _ uintptr) int32 { return remove(q) }
 		s.str = map[string]objc.ID{}
 		for _, name := range []string{"kSecClass", "kSecClassGenericPassword", "kSecAttrService", "kSecAttrAccount",
-			"kSecAttrLabel", "kSecValueData", "kSecReturnData", "kSecReturnAttributes", "kSecMatchLimit", "kSecMatchLimitAll"} {
+			"kSecAttrLabel", "kSecValueData", "kSecReturnData"} {
 			p, err := purego.Dlsym(lib, name)
 			if err != nil {
 				s.err = err
@@ -58,16 +58,13 @@ func loadSecurity() error {
 	return s.err
 }
 
-// query builds a dictionary that selects an item, or all of them if account
-// is empty, with extra key and value pairs.
+// query builds a dictionary that selects an item, with extra key and value pairs.
 func (k Keychain) query(account string, extra ...objc.ID) objc.ID {
 	d := objc.ID(objc.GetClass("NSMutableDictionary")).Send(objc.RegisterName("dictionary"))
 	set := objc.RegisterName("setObject:forKey:")
 	d.Send(set, security.str["kSecClassGenericPassword"], security.str["kSecClass"])
 	d.Send(set, cocoa.NsString(k.Service), security.str["kSecAttrService"])
-	if account != "" {
-		d.Send(set, cocoa.NsString(account), security.str["kSecAttrAccount"])
-	}
+	d.Send(set, cocoa.NsString(account), security.str["kSecAttrAccount"])
 	for i := 0; i+1 < len(extra); i += 2 {
 		d.Send(set, extra[i+1], extra[i])
 	}
@@ -93,10 +90,10 @@ func (k Keychain) do(f func() int32) (err error) {
 	return err
 }
 
-func (k Keychain) Get(ssid string) (password string, err error) {
+func (k Keychain) Get(name string) (password string, err error) {
 	err = k.do(func() int32 {
 		var data objc.ID
-		code := security.copy(uintptr(k.query(ssid, security.str["kSecReturnData"], yes())), uintptr(unsafe.Pointer(&data)))
+		code := security.copy(uintptr(k.query(name, security.str["kSecReturnData"], yes())), uintptr(unsafe.Pointer(&data)))
 		if code == 0 && data != 0 {
 			n := objc.Send[uint](data, objc.RegisterName("length"))
 			if n > 0 {
@@ -109,48 +106,25 @@ func (k Keychain) Get(ssid string) (password string, err error) {
 	return password, err
 }
 
-func (k Keychain) Set(ssid, password string) error {
+func (k Keychain) Set(name, password string) error {
 	return k.do(func() int32 {
 		b := []byte(password)
 		data := objc.ID(objc.GetClass("NSData")).Send(objc.RegisterName("dataWithBytes:length:"), unsafe.Pointer(unsafe.SliceData(b)), uint(len(b)))
 		runtime.KeepAlive(b)
-		code := security.add(uintptr(k.query(ssid, security.str["kSecValueData"], data,
-			security.str["kSecAttrLabel"], cocoa.NsString(k.Label+": "+ssid))), 0)
+		code := security.add(uintptr(k.query(name, security.str["kSecValueData"], data,
+			security.str["kSecAttrLabel"], cocoa.NsString(k.Label+": "+name))), 0)
 		if code == secDuplicate {
 			change := objc.ID(objc.GetClass("NSMutableDictionary")).Send(objc.RegisterName("dictionary"))
 			change.Send(objc.RegisterName("setObject:forKey:"), data, security.str["kSecValueData"])
-			code = security.update(uintptr(k.query(ssid)), uintptr(change))
+			code = security.update(uintptr(k.query(name)), uintptr(change))
 		}
 		return code
 	})
 }
 
-func (k Keychain) Delete(ssid string) error {
-	if ssid == "" {
-		return errors.New("no network was named") // would match every item
+func (k Keychain) Delete(name string) error {
+	if name == "" {
+		return errors.New("no name was given")
 	}
-	return k.do(func() int32 { return security.remove(uintptr(k.query(ssid)), 0) })
-}
-
-func (k Keychain) List() (names []string, err error) {
-	names = []string{}
-	err = k.do(func() int32 {
-		var items objc.ID
-		code := security.copy(uintptr(k.query("", security.str["kSecReturnAttributes"], yes(),
-			security.str["kSecMatchLimit"], security.str["kSecMatchLimitAll"])), uintptr(unsafe.Pointer(&items)))
-		if code == 0 && items != 0 {
-			for i := range objc.Send[uint](items, objc.RegisterName("count")) {
-				item := items.Send(objc.RegisterName("objectAtIndex:"), i)
-				if name := item.Send(objc.RegisterName("objectForKey:"), security.str["kSecAttrAccount"]); name != 0 {
-					names = append(names, cocoa.GoString(name))
-				}
-			}
-			items.Send(objc.RegisterName("release"))
-		}
-		return code
-	})
-	if errors.Is(err, errNoPassword) {
-		err = nil
-	}
-	return names, err
+	return k.do(func() int32 { return security.remove(uintptr(k.query(name)), 0) })
 }

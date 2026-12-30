@@ -44,9 +44,8 @@ type Remotes struct {
 	keys       keychain.Store // the secrets of the links
 	open       func(savedRemote) (*tunnel, error)
 
-	mu     sync.Mutex
-	list   []*remote
-	resets map[string]func() // cuts the connections of browser tabs, for each workspace
+	mu   sync.Mutex
+	list []*remote
 }
 
 // Remote is what the window shows about another Mac.
@@ -66,9 +65,8 @@ type savedRemote struct {
 
 type remote struct {
 	Remote
-	tunnel *tunnel      // while connected
-	client *http.Client // while connected
-	wifi   map[string]bool
+	tunnel *tunnel       // while connected
+	client *http.Client  // while connected
 	again  chan struct{} // try now
 	stop   context.CancelFunc
 }
@@ -108,7 +106,7 @@ type errNeedsUser string
 func (e errNeedsUser) Error() string { return string(e) }
 
 func NewRemotes(w *workspace.Workspaces, file string, keys keychain.Store) (*Remotes, error) {
-	r := &Remotes{workspaces: w, file: file, keys: keys, Emit: func(string, any) {}, resets: map[string]func(){}}
+	r := &Remotes{workspaces: w, file: file, keys: keys, Emit: func(string, any) {}}
 	r.open = r.openSaved
 	b, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -359,7 +357,7 @@ func (r *Remotes) session(ctx context.Context, h *remote) (connected bool, err e
 	log.Printf("remote %s: connected", h.Name)
 	t.mac = hello.Shell
 	r.set(ctx, h, func() {
-		h.State, h.Error, h.Computer, h.tunnel, h.client, h.wifi = "connected", "", hello.Computer, t, client, map[string]bool{}
+		h.State, h.Error, h.Computer, h.tunnel, h.client = "connected", "", hello.Computer, t, client
 	})
 	quiet := time.AfterFunc(silence, cancel) // such as after a sleep
 	defer quiet.Stop()
@@ -383,19 +381,6 @@ func (r *Remotes) event(h *remote, e peerEvent) {
 		return // such as news about the projects of that Mac, which are not shown here
 	}
 	e.State.Workspace = h.Name + ":" + e.State.Workspace
-	if e.Event == "wifi" && e.State.WiFi != nil {
-		r.mu.Lock()
-		on := e.State.WiFi.State == "connected"
-		reset := r.resets[e.State.Workspace]
-		if was, known := h.wifi[e.State.Workspace]; known && was == on || !known && !on {
-			reset = nil
-		}
-		h.wifi[e.State.Workspace] = on
-		r.mu.Unlock()
-		if reset != nil {
-			reset()
-		}
-	}
 	r.Emit(e.Event, e.State)
 }
 
@@ -584,12 +569,6 @@ func (r *Remotes) Bytes(ctx context.Context, projects *project.Projects, place, 
 func (r *Remotes) Browser(id string) (net.Conn, error) {
 	host, workspace, _ := RemoteID(id)
 	return r.stream(host, "browser?workspace="+url.QueryEscape(workspace))
-}
-
-func (r *Remotes) OnReroute(id string, reset func()) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.resets[id] = reset
 }
 
 // Terminal connects c to a new shell, here or on another Mac.

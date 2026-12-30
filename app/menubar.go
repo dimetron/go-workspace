@@ -6,7 +6,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"go-workspace/app/internal/guest"
 	"go-workspace/app/internal/workspace"
 )
 
@@ -40,8 +39,8 @@ func addMenuBarIcon(app *application.App, w *workspace.Workspaces, window applic
 			if err != nil {
 				continue // deleted in the meantime
 			}
-			status, wifi := g.Status(), g.WiFi()
-			item := menu.AddSubmenu(menuTitle(s.Name, status, wifi))
+			status := g.Status()
+			item := menu.AddSubmenu(s.Name + ": " + status.State)
 			if status.State == "stopped" {
 				item.Add("Start").OnClick(func(*application.Context) {
 					go w.Start(s.ID, s.Settings) // a failure shows in the window
@@ -70,13 +69,4 @@ func addMenuBarIcon(app *application.App, w *workspace.Workspaces, window applic
 	icon.SetTooltip("go-workspace")
 	icon.SetMenu(menu)
 	return fill
-}
-
-// menuTitle describes a workspace in one line.
-func menuTitle(name string, s guest.Status, f guest.WiFi) string {
-	title := name + ": " + s.State
-	if s.State == "running" && f.State == "connected" {
-		title += ", WiFi " + f.SSID
-	}
-	return title
 }

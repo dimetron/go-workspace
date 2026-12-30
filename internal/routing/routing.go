@@ -1,6 +1,5 @@
-// Package routing decides which of a guest's three ways out carries which
-// addresses: the Mac's network, the WiFi adapter, or the iPhone that is plugged
-// into the Mac.
+// Package routing decides which of a guest's two ways out carries which
+// addresses: the Mac's network, or the iPhone that is plugged into the Mac.
 package routing
 
 import (
@@ -16,7 +15,6 @@ type Way string
 
 const (
 	Mac   Way = "mac"
-	WiFi  Way = "wifi"
 	Phone Way = "phone"
 )
 
@@ -29,22 +27,15 @@ const (
 	PhoneSubnet  = "10.0.3.0/24"
 )
 
-// other is where an exclusion goes: out of the Mac's list to WiFi, and out of
-// any other list to the Mac.
-func (w Way) other() Way {
-	if w == Mac {
-		return WiFi
-	}
-	return Mac
-}
+// oldWiFi is in plans from when a USB WiFi adapter was a third way. Without one
+// that was the Mac, which it means now.
+const oldWiFi Way = "wifi"
 
 // Plan is the user's choice. The lists are text, as Parse reads it.
 type Plan struct {
-	// Rest carries everything that the lists do not mention, while WiFi is
-	// connected or Phone is chosen. Empty means WiFi.
+	// Rest carries everything that the lists do not mention. Empty means Mac.
 	Rest  Way    `json:"rest"`
 	Mac   string `json:"mac"`
-	WiFi  string `json:"wifi"`
 	Phone string `json:"phone"`
 }
 
@@ -126,8 +117,11 @@ func own(p netip.Prefix) bool {
 // Routes turns a plan into routes. The most specific one applies, and one for
 // everything is always among them.
 func (p Plan) Routes() ([]Route, error) {
-	rest := cmp.Or(p.Rest, WiFi)
-	if rest != Mac && rest != WiFi && rest != Phone {
+	rest := cmp.Or(p.Rest, Mac)
+	if rest == oldWiFi {
+		rest = Mac
+	}
+	if rest != Mac && rest != Phone {
 		return nil, fmt.Errorf("unknown way %q", rest)
 	}
 	routes := map[netip.Prefix]Way{}
@@ -135,7 +129,7 @@ func (p Plan) Routes() ([]Route, error) {
 	for _, side := range []struct {
 		way  Way
 		text string
-	}{{Mac, p.Mac}, {WiFi, p.WiFi}, {Phone, p.Phone}} {
+	}{{Mac, p.Mac}, {Phone, p.Phone}} {
 		l, err := Parse(side.text)
 		if err != nil {
 			return nil, err
@@ -154,10 +148,11 @@ func (p Plan) Routes() ([]Route, error) {
 			routes[i] = side.way
 		}
 		for _, x := range l.Exclude {
-			excluded = append(excluded, Route{x, side.way.other()})
+			excluded = append(excluded, Route{x, side.way})
 		}
 	}
-	// An exclusion only matters where its own list would apply.
+	// An exclusion only matters where its own list would apply. Then it goes with
+	// the rest, or to the Mac if it is an exclusion from the phone's list.
 	for _, x := range excluded {
 		if _, taken := routes[x.Prefix]; taken || x.Prefix.Bits() == 0 {
 			continue
@@ -168,8 +163,12 @@ func (p Plan) Routes() ([]Route, error) {
 				way, bits = w, p.Bits()
 			}
 		}
-		if way != x.Way {
-			routes[x.Prefix] = x.Way
+		to := Mac
+		if x.Way == Mac {
+			to = rest
+		}
+		if way == x.Way && to != way {
+			routes[x.Prefix] = to
 		}
 	}
 	out := []Route{{netip.PrefixFrom(netip.IPv4Unspecified(), 0), rest}}

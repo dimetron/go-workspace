@@ -1,10 +1,10 @@
 # Networking
 
-The guest has two separate ways out that are easy to confuse:
+The guest has two ways out:
 
-- **`eth0`** is virtual. It reaches the outside through the Mac's connection.
-- **`wlan0`** is the USB adapter. It exists while `wifi connect` runs, and then
-  takes over the default route.
+- **`eth0`** reaches the outside through the Mac's connection, whatever that is.
+- **`phone0`** leaves through an iPhone on the Mac's USB port. It is off by default, see
+  [Through the iPhone](#through-the-iphone).
 
 ```
  guest program
@@ -13,12 +13,9 @@ The guest has two separate ways out that are easy to confuse:
      │ packets, in memory
  gvx NAT ── 10.0.2.2 the Mac, 10.0.2.3 DNS
      │ ordinary macOS sockets
- macOS routing table ── WiFi, Ethernet, VPN
+ macOS routing table ── Wi-Fi, Ethernet, VPN
      │
  LAN and internet
-
- after `wifi connect`:
- gVisor network stack ── wlan0 (TAP) ── wifi connect ── USB adapter ── access point
 ```
 
 ## Inside the guest
@@ -48,8 +45,8 @@ same destination. That has some effects:
 - The Mac's routes decide the path, so VPN routes on the Mac apply.
 - A guest's connection is accepted only once the Mac's has succeeded, so
   refused ports and timeouts look right in the guest.
-- TCP, UDP and DNS work. `ping` gets no reply over `eth0`, so do not use it to
-  judge whether that network is up. Over `wlan0` it works.
+- TCP, UDP and DNS work. `ping` gets no reply, so do not use it to
+  judge whether the network is up.
 
 ## Choosing which local subnets work
 
@@ -102,50 +99,27 @@ them before the guest starts. `--auto-publish` uses `127.0.0.1`, or the address 
 | `--net` | Outside access | Used by |
 |---|---|---|
 | `nat` | through the Mac, as above | default, `go-workspace shell` |
-| `none` | none | `go-workspace scan`, `go-workspace info` |
+| `none` | none | Access set to "Nothing" |
 | `wg` | only through a WireGuard tunnel | gvx feature, not tested here |
 
-## Through the adapter
+## Which way addresses go
 
-```sh
-wifi connect NAME                                       # asks for the password
-wifi connect -local 192.168.8.0/24 NAME                 # keep this subnet on the Mac
-```
+The app's **Network** screen has a list for the Mac and one for the iPhone. Each takes one address or
+subnet per line, `-x` to leave one out, comments after `#`, or a whole `sshuttle` command, of
+which it uses the subnets. The more exact entry wins. Everything else goes through the Mac, or
+through the iPhone if you say so. Changes apply at once. The screen also shows each interface with
+its addresses and counters, the routes, fixed names with their addresses, and which way a name goes.
 
-`wifi connect` joins the network, creates `wlan0` and runs a DHCP client.
-Until it ends:
+Containers and pods follow the same routes, because their traffic leaves through the guest's.
 
-| Destination | Goes through |
-|---|---|
-| internet, and the WiFi network's own subnet | `wlan0`, or the Mac if the plan says so |
-| addresses listed for "This Mac" or "WiFi" | the way that they are listed for |
-| `10.0.2.0/24`: the Mac and gvx's DNS | `eth0` |
-| DNS | the servers chosen in the app, or else those that the WiFi network names |
-
-The app's **Network** screen has the lists. Each takes one address or subnet per
-line, `-x` to leave one out, comments after `#`, or a whole `sshuttle` command, of
-which it uses the subnets. The more exact entry wins. Changes apply at once,
-without reconnecting. The screen also shows each interface with its addresses and
-counters, the routes, fixed names with their addresses, and which way a name goes.
-
-Containers and pods follow the same routes, because their traffic leaves
-through the guest's. Measured: from a container the first hop is the WiFi
-network's router. When `wifi connect` ends, the old routes and DNS come back.
-Connections that were open do not survive either change. If the guest is
-stopped with `--net=none`, WiFi is its only network.
-
-**Login pages.** After joining, and then regularly, `wifi connect` asks
-`captive.apple.com` for a page with a known answer. Any other answer means that
-a login page is in the way. The app then opens it in a browser tab. While WiFi is
-connected, all connections of the app's browser tabs go out of `wlan0`:
+## Browser tabs
 
 ```
-browser tab → 127.0.0.1:random port, password → Unix socket → SOCKS5 in the guest → wlan0
+browser tab → 127.0.0.1:random port, password → Unix socket → SOCKS5 in the guest → the guest's routes
 ```
 
-The Mac's own network is not involved, also not for DNS. Without WiFi, a second
-proxy in the guest is used, which follows the guest's routes over `eth0`. It starts
-with the first browser tab or forwarded port.
+The Mac's own network is not involved, also not for DNS. The proxy in the guest starts with the first
+browser tab or forwarded port.
 
 ## Other programs through a workspace
 
@@ -164,7 +138,7 @@ port. The keys stay with the ssh here: the workspace sees only what ssh has encr
 
 ## Through the iPhone
 
-A third interface, `phone0`, leaves through the iPhone's USB tethering. It is
+A second interface, `phone0`, leaves through the iPhone's USB tethering. It is
 off by default and saved per workspace: switch it on under Network, Interfaces,
 iPhone. This uses the mobile data of the phone, which may cost money.
 
@@ -183,15 +157,15 @@ iPhone. This uses the mobile data of the phone, which may cost money.
 | `10.0.3.15/24` | the guest, on `phone0` (MTU 1400) |
 | `10.0.3.2` | the Mac's end. It answers DNS only, and asks the phone's servers |
 
-`eth0` keeps `10.0.2.15` and `wlan0` the adapter, so k3s does not notice. Name
+`eth0` keeps `10.0.2.15`, so k3s does not notice. Name
 the addresses that should go through the phone in "Always through the iPhone",
 in the same notation as the other lists, or pick the iPhone for everything that
-is not listed. A change applies at once, also while WiFi is not connected.
+is not listed. A change applies at once.
 
 Rules to know:
 
 - **Nothing falls back.** If the interface is not there, connections through
-  `phone0` fail. They never leave through WiFi or Ethernet, and names are not
+  `phone0` fail. They never leave through Wi-Fi or Ethernet, and names are not
   answered by the Mac's own DNS either.
 - **The rules still apply.** A deny rule for a program or host stops the
   connection before it is made. The traffic list shows these with "phone" after

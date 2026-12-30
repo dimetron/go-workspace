@@ -460,7 +460,7 @@ export function resources({ call, on, several, hint, element, iconButton, sure, 
     const copy = await call("Duplicate", w.id, field.value);
     field.value = "";
     added(copy);
-    return `Created ${copy.name}. It has the data of ${w.name}, but not the WiFi adapter.`;
+    return `Created ${copy.name}. It has the data of ${w.name}.`;
   });
 
   return { show: () => { titled(); measure(); drawMemory(); draw(); scan(); }, workspace: () => { $("snapshot-note").textContent = ""; drawSpace(); drawSnapshots(); measureSnapshots(); }, measureSnapshots, holder };

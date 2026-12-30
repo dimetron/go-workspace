@@ -5,18 +5,17 @@ Status: accepted, 2026-12-28
 ## Context
 
 A workspace should be able to reach the internet through the iPhone's USB
-tethering, while `eth0` keeps using the Mac's normal network and `wlan0` the
-USB WiFi adapter. The default route of the Mac is its WiFi, so a program that
+tethering, while `eth0` keeps using the Mac's normal network. The default route of the Mac is its WiFi, so a program that
 opens a socket does not choose the interface by itself. Mobile data costs
 money, so nothing may reach the phone by accident, and nothing meant for the
 phone may leave through another network.
 
 ## Decisions
 
-**A third interface, `phone0`, with an address of its own.** The guest sees
+**A second interface, `phone0`, with an address of its own.** The guest sees
 `10.0.3.15/24`, the Mac's end is `10.0.3.2`, which is also its DNS. `eth0` is not
 touched: it keeps `10.0.2.15`, and k3s does not notice. The interface exists
-while the switch is on, also when WiFi is not connected.
+while the switch is on.
 
 **gvx `ExtraLinks`, not a TUN device and a program in the guest.** gvx can
 attach more packet links next to the NAT. It takes one stream connection that
@@ -51,11 +50,12 @@ loopback, link-local, multicast and carrier-grade (100.64/10) addresses, and
 the gateway except for DNS. The phone's subnet (172.20.10.0/28 for an iPhone)
 is allowed only while Access lets this workspace reach the local network.
 
-**Routing has a third list.** `internal/routing.Plan` gets `phone`, an address
-list like `mac` and `wifi`, and `rest` may name it. It is applied live by
-`wifi phone` (a guest command that reads plan lines on stdin) when WiFi is not
-connected, and by `wifi connect` while it runs. `phone0` is also in the
-list of own subnets, so a list cannot take `10.0.3.0/24` away.
+**The plan has a list for it.** `internal/routing.Plan` has the lists `mac` and `phone`, and
+`rest` for everything else, which is the Mac unless the user says otherwise. The app starts
+`go-workspace-guest phone` in the guest while the switch is on. It reads plan lines on its input
+and applies each at once. What a list leaves out (`-x`) goes with the rest, or to the Mac if it is
+left out of the phone's list, so that an exclusion never costs mobile data by accident. `phone0` is
+in the list of own subnets, so a list cannot take `10.0.3.0/24` away.
 
 **The app decides what is plugged in.** Every 2 seconds it looks at the Mac's
 `en*` interfaces that are up and have an IPv4 address, finds the iPhone by the
@@ -69,8 +69,6 @@ nothing extra.
 
 - The first connection over the phone can take 7 to 18 seconds, as the phone
   wakes its modem. Timeouts are long, and a first failed fetch is not a fault.
-- When `wifi connect` starts or ends there is a short gap while the routes are
-  handed over; connections made in it fail instead of taking another way.
 - IPv4 only. ICMP does not go through the phone (no ping), as on `eth0`.
 - A Mac whose security software drops port 53 of programs that Apple did not
   sign cannot ask the phone's DNS. The question is still seen leaving through
@@ -78,11 +76,6 @@ nothing extra.
 - The phone's data plan is the user's cost. The Network screen says so next to
   the switch.
 
-## Together with WiFi
+## Status bar
 
-`TestHardwareWiFiAndPhone` runs one workspace with the USB WiFi adapter, the iPhone and the Mac
-at the same time. On 2026-12-28 all three answered at once, and WiFi and the iPhone left from
-different public addresses. The iPhone goes on when WiFi is disconnected. Each destination uses
-one way: there is no bonding, and no switch to the iPhone when WiFi fails.
-
-The status bar shows an iPhone icon while an iPhone shares its connection, on every screen.
+It shows an iPhone icon while an iPhone shares its connection, on every screen.

@@ -4,20 +4,17 @@ package keychain
 
 import (
 	"errors"
-	"maps"
-	"slices"
 	"sync"
 )
 
-// Store keeps WiFi passwords by network name.
+// Store keeps passwords by name.
 type Store interface {
-	Get(ssid string) (string, error)
-	Set(ssid, password string) error
-	Delete(ssid string) error
-	List() ([]string, error)
+	Get(name string) (string, error)
+	Set(name, password string) error
+	Delete(name string) error
 }
 
-var errNoPassword = errors.New("enter the password of the network")
+var errNoPassword = errors.New("there is no such password")
 
 // Memory keeps passwords while the program runs. It is for tests.
 type Memory struct {
@@ -49,10 +46,4 @@ func (m *Memory) Delete(key string) error {
 	defer m.mu.Unlock()
 	delete(m.m, key)
 	return nil
-}
-
-func (m *Memory) List() ([]string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Sorted(maps.Keys(m.m)), nil
 }

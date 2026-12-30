@@ -38,7 +38,7 @@ func TestLive(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	set(netwatch.Policy{})
-	guest := exec.Command(tool, "run", "-i", "--usb=none", "--pull=never", "--watch-network", "--cache-dir", t.TempDir(),
+	guest := exec.Command(tool, "run", "-i", "--pull=never", "--watch-network", "--cache-dir", t.TempDir(),
 		"--control-socket", socket, filepath.Join(root, "linux/image.tar"), "cat")
 	guest.ExtraFiles = []*os.File{policies, reports}
 	guest.Stderr = os.Stderr

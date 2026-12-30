@@ -133,9 +133,6 @@ func (w *Watcher) Servers() []netip.Addr {
 	return w.servers
 }
 
-// IsServer reports whether a is one of those.
-func (w *Watcher) IsServer(a netip.Addr) bool { return slices.Contains(w.Servers(), a) }
-
 // LookUp decides whether a name should be sent to a DNS server. If not, it
 // returns the addresses to answer with. For a denied name, that is a
 // placeholder. A program that then connects to it is refused, and that shows
@@ -197,13 +194,9 @@ func (w *Watcher) MayConnect(dst netip.Addr) bool {
 	return false
 }
 
-// Refused records a connection that MayConnect did not permit.
-func (w *Watcher) Refused(app, protocol string, dst netip.AddrPort) {
-	w.RefusedVia("", app, protocol, dst)
-}
-
-// RefusedVia is Refused for a way that is not the Mac's own network.
-func (w *Watcher) RefusedVia(via, app, protocol string, dst netip.AddrPort) {
+// Refused records a connection that MayConnect did not permit. via names the way
+// out, and is empty for the Mac's own network.
+func (w *Watcher) Refused(via, app, protocol string, dst netip.AddrPort) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	f := &Flow{app: app, protocol: protocol, dst: dst, via: via}
@@ -231,14 +224,9 @@ type Flow struct {
 }
 
 // Open starts to follow a connection. It returns nil if the policy denies it.
-// end is called if a later policy does.
-func (w *Watcher) Open(app, protocol string, dst netip.AddrPort, end context.CancelFunc) *Flow {
-	return w.OpenVia("", "", app, protocol, dst, end)
-}
-
-// OpenVia is Open for a connection that does not leave through the Mac's own
-// network. via names the way, and local is the address of the Mac's socket.
-func (w *Watcher) OpenVia(via, local, app, protocol string, dst netip.AddrPort, end context.CancelFunc) *Flow {
+// end is called if a later policy does. via names the way out, and is empty for
+// the Mac's own network. local is the address of the Mac's socket.
+func (w *Watcher) Open(via, local, app, protocol string, dst netip.AddrPort, end context.CancelFunc) *Flow {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	f := &Flow{w: w, app: app, protocol: protocol, dst: dst, end: end, via: via, local: local}

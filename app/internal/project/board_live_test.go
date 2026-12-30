@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 	"go-workspace/app/internal/workspace"
 )
 
@@ -28,7 +27,7 @@ func TestLiveOpen(t *testing.T) {
 	defer os.RemoveAll(dir)
 	w := workspace.New(workspace.Config{
 		Tool: filepath.Join(root, "go-workspace"), Image: filepath.Join(root, "linux/image.tar"), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)

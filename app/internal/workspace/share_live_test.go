@@ -15,7 +15,6 @@ import (
 
 	"go-workspace/app/internal/guest"
 	"go-workspace/app/internal/hostdefault"
-	"go-workspace/app/internal/keychain"
 )
 
 const composeFile = `services:
@@ -74,7 +73,7 @@ func TestLiveCompose(t *testing.T) {
 	w := New(Config{
 		Tool:  cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")),
 		Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	w.Ask = func(_, folder string) bool { asked = append(asked, folder); return yes }
 	if err := w.Load(); err != nil {
@@ -224,7 +223,7 @@ func TestLiveVolumes(t *testing.T) {
 	w := New(Config{
 		Tool:  cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")),
 		Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	w.Ask = func(string, string) bool { return true }
 	if err := w.Load(); err != nil {

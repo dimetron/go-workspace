@@ -19,7 +19,7 @@ iproute2          # ip/ss/tc: addresses, routes, sockets, qdiscs
 iptables          # iptables/ip6tables/ebtables/arptables
 iptables-legacy   # the iptables variant that this kernel supports
 iputils           # ping/arping/tracepath: reachability and path checks
-jq                # read JSON output, such as `wifi scan -json`
+jq                # read and change JSON
 k9s               # Kubernetes in a terminal UI
 k9s-zsh-completion
 keepalived        # VRRP for failover experiments

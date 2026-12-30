@@ -140,7 +140,7 @@ func (w *Workspaces) DeleteSnapshot(id, snapshot string) error {
 }
 
 // Duplicate creates a workspace with the data and the settings of another one,
-// which can be running. The adapter stays where it is.
+// which can be running.
 func (w *Workspaces) Duplicate(id, name string) (Workspace, error) {
 	g, err := w.Guest(id)
 	if err != nil {
@@ -180,7 +180,7 @@ func (w *Workspaces) copySettings(from, to string) (Workspace, error) {
 		return Workspace{ID: to}, ErrNoWorkspace
 	}
 	s := w.list[i]
-	s.ID, s.Name, s.Settings.Adapter, s.Identity, s.SSHConfig, s.Shares = to, w.list[j].Name, false, false, false, nil
+	s.ID, s.Name, s.Identity, s.SSHConfig, s.Shares = to, w.list[j].Name, false, false, nil
 	s.Access = &Access{} // like any new workspace
 	s.Net.Policy.Rules = slices.Clone(s.Net.Policy.Rules)
 	s.Net.Names, s.Net.DNS = slices.Clone(s.Net.Names), slices.Clone(s.Net.DNS)

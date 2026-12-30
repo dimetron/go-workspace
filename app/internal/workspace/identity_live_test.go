@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 )
 
 // TestLiveIdentity uses an agent, a key and settings of its own.
@@ -53,7 +52,7 @@ func TestLiveIdentity(t *testing.T) {
 
 	w := New(Config{
 		Tool: filepath.Join(root, "go-workspace"), Image: filepath.Join(root, "linux/image.tar"), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)
@@ -122,7 +121,7 @@ func TestLiveIdentity(t *testing.T) {
 	if _, err := w.SetIdentity(t.Context(), FirstWorkspace, false); err != nil {
 		t.Fatal(err)
 	}
-	if out := sh("ssh-add -l; cat /etc/gitconfig ~/.ssh/config; pgrep -fl 'wifi agent'"); strings.Contains(out, "live test") || strings.Contains(out, "Test") || strings.Contains(out, "my own words") || strings.Contains(out, "wifi agent") {
+	if out := sh("ssh-add -l; cat /etc/gitconfig ~/.ssh/config; pgrep -fl 'go-workspace-guest agent'"); strings.Contains(out, "live test") || strings.Contains(out, "Test") || strings.Contains(out, "my own words") || strings.Contains(out, "go-workspace-guest agent") {
 		t.Error("still there: ", out)
 	}
 }

@@ -20,7 +20,7 @@
 	<string>13.0</string>
 	<key>LSArchitecturePriority</key>
 	<array><string>arm64</string></array>
-	<!-- WiFi login pages are often plain HTTP. -->
+	<!-- Pages of programs in a workspace are often plain HTTP. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoadsInWebContent</key>

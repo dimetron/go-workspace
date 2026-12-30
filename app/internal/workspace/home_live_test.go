@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 )
 
 // TestLiveHome checks what a restart of a workspace keeps: the home folder and
@@ -28,7 +27,7 @@ func TestLiveHome(t *testing.T) {
 	defer os.RemoveAll(dir)
 	w := New(Config{
 		Tool: cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")), Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)

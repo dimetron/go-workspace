@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,7 +21,6 @@ import (
 	"time"
 
 	"go-workspace/app/internal/applog"
-	"go-workspace/app/internal/keychain"
 	"go-workspace/internal/profile"
 )
 
@@ -31,13 +29,11 @@ const (
 	stopTimeout  = 5 * time.Second
 	haltTimeout  = 8 * time.Second
 	pauseTimeout = 15 * time.Second
-	scanTimeout  = 90 * time.Second
 	proxyTimeout = 10 * time.Second
 )
 
 // Settings are chosen before the guest boots. Changing them needs a restart.
 type Settings struct {
-	Adapter bool   `json:"adapter"` // attach the USB adapter
 	Network string `json:"network"` // open, local (only subnets listed in Net), internet or none
 	// OldSubnets moved to Net. It is only read.
 	OldSubnets string `json:"subnets,omitempty"`
@@ -45,24 +41,19 @@ type Settings struct {
 
 // Status is what the window shows about the guest.
 type Status struct {
-	State   string `json:"state"` // stopped, starting, running or paused
-	Error   string `json:"error,omitempty"`
-	Adapter bool   `json:"adapter"`
-	// Missing says that the settings ask for the adapter, but it is not there.
-	Missing bool `json:"missing,omitempty"`
+	State string `json:"state"` // stopped, starting, running or paused
+	Error string `json:"error,omitempty"`
 }
 
 // Config is what a guest needs to know. The functions may be nil.
 type Config struct {
 	ID                 string // of the workspace; names the guest
 	Tool, Image, Cache string
-	Folder             string // for sockets and files with a fixed name
-	Home               string // for volumes and snapshots; if empty, Folder
-	Passwords          keychain.Store
+	Folder             string  // for sockets and files with a fixed name
+	Home               string  // for volumes and snapshots; if empty, Folder
 	Mac                *MacNet // the Mac's interfaces, shared by all guests
 
 	Changed        func(Status)
-	WiFiChanged    func(WiFi)
 	TrafficChanged func()
 	Shares         func() []Share                                                    // the folders of the Mac to mount
 	Access         func(service string) bool                                         // whether the user allows it; nil allows all
@@ -74,36 +65,30 @@ func New(c Config, n Net) *Guest {
 	if c.Changed == nil {
 		c.Changed = func(Status) {}
 	}
-	if c.WiFiChanged == nil {
-		c.WiFiChanged = func(WiFi) {}
-	}
 	if c.TrafficChanged == nil {
 		c.TrafficChanged = func() {}
 	}
 	if c.Mac == nil {
 		c.Mac = &MacNet{}
 	}
-	g := &Guest{Config: c, net: n, status: Status{State: "stopped"}, wifi: WiFi{State: "off"}, rerouted: func() {}}
+	g := &Guest{Config: c, net: n, status: Status{State: "stopped"}}
 	// The phone's part waits until the guest starts: it asks the Mac, which takes a moment.
 	g.Traffic.setConfig(n.Config)
 	return g
 }
 
 // Guest runs one Linux guest as a child process, the go-workspace command line
-// tool. Terminals and radio commands join it over its control socket.
+// tool. Terminals and commands join it over its control socket.
 type Guest struct {
 	Config
 
 	lending  sync.Mutex
 	identity Identity           // with lending
 	unlend   context.CancelFunc // ends the use of the keys; with lending
-	rerouted func()             // the browser's traffic takes another way now
 
 	op     sync.Mutex // held while starting, stopping or pausing
 	boots  int        // how often it has started; with mu
 	booted Settings   // what it was last asked to start with; with mu
-
-	linkOp sync.Mutex // held while connecting or disconnecting
 
 	addonOp sync.Mutex // held while an add-on is installed, started or removed
 
@@ -115,19 +100,17 @@ type Guest struct {
 	jobs     jobs
 	doors    doors
 
-	routerOp sync.Mutex // held while `wifi phone` starts or stops
+	routerOp sync.Mutex // held while the phone's routes start or stop
 	router   *router    // only changed with routerOp held
 
 	mu     sync.Mutex // guards the fields below
 	status Status
 	proc   *Process
 	net    Net
-	link   *wifiLink // only changed with linkOp held
-	wifi   WiFi
 
 	network      string // the Access setting that the guest was started with
-	holdRouter   bool   // `wifi connect` has the routes, or the guest is ending
-	phoneProblem string // what `wifi phone` could not set
+	ending       bool   // the guest is being stopped
+	phoneProblem string // which of the phone's routes could not be set
 }
 
 // Process is one run of the guest.
@@ -152,9 +135,6 @@ func (p *Process) Socket() string { return filepath.Join(p.dir, "guest.sock") }
 
 // ProfileSocket leads to the Go profiles of the helper.
 func (p *Process) ProfileSocket() string { return filepath.Join(p.dir, "pprof.sock") }
-
-// proxySocket leads to the SOCKS proxy that `wifi connect` serves.
-func (p *Process) proxySocket() string { return filepath.Join(p.dir, "proxy.sock") }
 
 // dockerSocket leads to the Docker of the guest.
 func (p *Process) dockerSocket() string { return filepath.Join(p.dir, "docker.sock") }
@@ -191,9 +171,23 @@ func (p *Process) needProxy() error {
 	return nil
 }
 
-// startProxy runs `wifi proxy` and returns when it takes connections.
+// BrowserProxy connects to the proxy for the browser tabs.
+func (g *Guest) BrowserProxy() (net.Conn, error) {
+	p := g.Current()
+	if p == nil {
+		return nil, errors.New("the guest is not running")
+	}
+	return p.dialBrowser()
+}
+
+const (
+	helperInGuest       = "go-workspace-guest" // see cmd/go-workspace-guest
+	browserProxyInGuest = "/run/browser-proxy.sock"
+)
+
+// startProxy runs the proxy in the guest and returns when it takes connections.
 func (g *Guest) startProxy(p *Process) (*exec.Cmd, error) {
-	cmd := g.Command(context.Background(), p, "wifi", "proxy", browserProxyInGuest)
+	cmd := g.Command(context.Background(), p, helperInGuest, "proxy", browserProxyInGuest)
 	out, err := cmd.StdoutPipe()
 	if err == nil {
 		err = cmd.Start()
@@ -246,7 +240,6 @@ func (g *Guest) runArgs(s Settings, p *Process) ([]string, error) {
 	// nftables, and Linux's rule that process 1 cannot kill itself.
 	args := []string{"run", "-i", "--nftables", "--protect-init", "--watch-network", "--allow-bind-attach", "--pull=never", "--cache-dir", g.Cache,
 		"--volume-dir", g.Volumes(), "--control-socket", p.Socket(),
-		"-p", "unix:" + p.proxySocket() + ":unix:" + proxyInGuest,
 		"-p", "unix:" + p.browserSocket() + ":unix:" + browserProxyInGuest}
 	if Compatible.Load() {
 		args = append(args, "--allow-unconfined-systrap") // only if there is no hypervisor
@@ -255,9 +248,6 @@ func (g *Guest) runArgs(s Settings, p *Process) ([]string, error) {
 		args = append(args, "--hostname="+g.ID+".sandbox")
 	}
 	args = append(args, g.addonArgs(p, s.Network != "none")...)
-	if !s.Adapter {
-		args = append(args, "--usb=none")
-	}
 	switch s.Network {
 	case "open":
 	case "local":
@@ -302,17 +292,12 @@ func (g *Guest) currentNet() Net {
 	return g.net
 }
 
-// SetNet keeps n and passes it to the running guest, the WiFi connection and
-// the phone link.
+// SetNet keeps n and passes it to the running guest and the phone link.
 func (g *Guest) SetNet(n Net) error {
 	g.mu.Lock()
 	g.net = n
-	l := g.link
 	g.mu.Unlock()
 	err := g.Traffic.setConfig(g.phoneConfig(context.Background()))
-	if l != nil {
-		io.WriteString(l.stdin, n.paths()+"\n") // fails only if it is ending
-	}
 	g.syncRouter()
 	return err
 }
@@ -333,21 +318,14 @@ func (g *Guest) Start(s Settings) error {
 	if g.startedSince(before, s) {
 		return nil // the window and the command line asked at the same time
 	}
-	asked := s
 	g.stop()
-	g.set(Status{State: "starting", Adapter: s.Adapter}, nil)
-	err := g.start(s, false)
-	if errors.Is(err, errNoAdapter) && s.Adapter {
-		log.Printf("workspace %s: the adapter is not plugged in; starting without it", g.ID)
-		s.Adapter = false // all but WiFi works without it
-		err = g.start(s, true)
-	}
-	if err != nil {
+	g.set(Status{State: "starting"}, nil)
+	if err := g.start(s); err != nil {
 		log.Printf("workspace %s: did not start: %v", g.ID, err)
 		g.set(Status{State: "stopped", Error: err.Error()}, nil)
 		return err
 	}
-	g.boot(&asked)
+	g.boot(&s)
 	return nil
 }
 
@@ -370,15 +348,15 @@ func (g *Guest) startedSince(before int, s Settings) bool {
 	return g.boots != before && g.booted == s && g.proc != nil
 }
 
-// errNoAdapter is the answer if the adapter is asked for but not plugged in.
-var errNoAdapter = errors.New("The USB adapter is not plugged in.")
-
-func (g *Guest) start(s Settings, missing bool) error {
+func (g *Guest) start(s Settings) error {
 	g.mu.Lock()
-	g.network, g.holdRouter = s.Network, false
+	g.network, g.ending = s.Network, false
 	g.mu.Unlock()
 	g.Traffic.setConfig(g.phoneConfig(context.Background()))
 	if err := errors.Join(os.MkdirAll(g.Folder, 0o700), os.MkdirAll(g.Volumes(), 0o700)); err != nil {
+		return err
+	}
+	if err := renameVolumes(g.Volumes()); err != nil {
 		return err
 	}
 	if err := g.beforeUpdate(); err != nil {
@@ -401,7 +379,7 @@ func (g *Guest) start(s Settings, missing bool) error {
 		log.Printf("workspace %s: guest log: %v", g.ID, err) // it starts anyway
 	}
 	p.log.Note("starting: %s", applog.CommandLine(cmd))
-	p.log.Note("settings: adapter=%t network=%s; GVX_DEBUG_LOG=%s GVX_STRACE=%s", s.Adapter, s.Network,
+	p.log.Note("settings: network=%s; GVX_DEBUG_LOG=%s GVX_STRACE=%s", s.Network,
 		cmp.Or(os.Getenv("GVX_DEBUG_LOG"), applog.GvxLevel), os.Getenv("GVX_STRACE"))
 	stderr := &Tail{Max: 4096}
 	cmd.Stderr = io.MultiWriter(stderr, p.log, g.watchPorts(p))
@@ -449,17 +427,13 @@ func (g *Guest) start(s Settings, missing bool) error {
 			}
 			p.log.Note("ready after %s", time.Since(started).Round(time.Millisecond))
 			log.Printf("workspace %s: running, helper pid %d, log %s", g.ID, p.Pid, p.log.Where())
-			g.set(Status{State: "running", Adapter: s.Adapter, Missing: missing}, p)
+			g.set(Status{State: "running"}, p)
 			g.syncRouter()
 			return nil
 		}
 		select {
 		case <-p.done:
-			if why := Explain(stderr.String()); why == errNoAdapter.Error() {
-				return errNoAdapter
-			} else {
-				return errors.New(why)
-			}
+			return errors.New(Explain(stderr.String()))
 		case <-time.After(100 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
@@ -483,14 +457,13 @@ func (g *Guest) stop() {
 		return
 	}
 	g.mu.Lock()
-	g.holdRouter = true
+	g.ending = true
 	g.mu.Unlock()
 	if g.Status().State == "paused" { // programs can only end while they run
 		if err := g.lifecycle(p, "unpause"); err != nil {
 			p.log.Note("resuming before the stop: %v", err)
 		}
 	}
-	g.Disconnect()
 	g.stopRouter()
 	g.set(Status{State: "stopped"}, nil)
 	p.log.Note("stopping: the app asked")
@@ -569,39 +542,6 @@ func (p *Process) end() {
 // Command prepares argv to run inside the guest.
 func (g *Guest) Command(ctx context.Context, p *Process, argv ...string) *exec.Cmd {
 	return g.helper(ctx, append([]string{"exec", "-S", p.Socket(), "--"}, argv...)...)
-}
-
-// Scan lists the networks that the adapter hears.
-func (g *Guest) Scan(ctx context.Context) (json.RawMessage, error) {
-	return g.radio(ctx, "scan", "-json")
-}
-
-// Info describes the adapter.
-func (g *Guest) Info(ctx context.Context) (json.RawMessage, error) {
-	return g.radio(ctx, "info", "-json")
-}
-
-func (g *Guest) radio(ctx context.Context, args ...string) (json.RawMessage, error) {
-	p := g.Current()
-	if p == nil {
-		return nil, errors.New("the guest is not running")
-	}
-	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
-	defer cancel()
-	cmd := g.Command(ctx, p, append([]string{"wifi"}, args...)...)
-	stderr := &Tail{Max: 4096}
-	cmd.Stderr = stderr
-	out, err := cmd.Output()
-	if ctx.Err() != nil {
-		return nil, errors.New("the adapter took too long to answer")
-	}
-	if err != nil {
-		return nil, errors.New(Explain(stderr.String()))
-	}
-	if !json.Valid(out) {
-		return nil, errors.New("the adapter command returned no usable answer")
-	}
-	return out, nil
 }
 
 // Conn is the part of a Wails stream that a terminal uses.
@@ -703,12 +643,7 @@ func handleFrame(tty terminal, frame []byte) {
 
 // Explain turns the tool's error output into a sentence for the window.
 func Explain(stderr string) string {
-	switch {
-	case strings.Contains(stderr, "usb: device not found"):
-		return errNoAdapter.Error()
-	case strings.Contains(stderr, "claimed by another process"), strings.Contains(stderr, "resource busy"):
-		return "The USB adapter is in use. Disconnect, or stop the other program or terminal."
-	case strings.Contains(stderr, "Windows Hypervisor Platform"):
+	if strings.Contains(stderr, "Windows Hypervisor Platform") {
 		return "Linux needs the Windows Hypervisor Platform, which is off."
 	}
 	var last string
@@ -720,7 +655,7 @@ func Explain(stderr string) string {
 	if last == "" {
 		return "The guest stopped."
 	}
-	return strings.TrimPrefix(last, "wifi: ")
+	return strings.TrimPrefix(last, helperInGuest+": ")
 }
 
 // kernelNoise says whether a line of the helper is one of the notes that it
@@ -774,7 +709,7 @@ func (t *Tail) String() string {
 
 const (
 	ProjectsInGuest = "/projects"
-	projectsVolume  = "go-wifi-projects:" + ProjectsInGuest
+	projectsVolume  = volumePrefix + "projects:" + ProjectsInGuest
 	CommandTimeout  = 20 * time.Second
 )
 

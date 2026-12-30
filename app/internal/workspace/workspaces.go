@@ -21,7 +21,6 @@ import (
 
 	"go-workspace/app/internal/guest"
 	"go-workspace/app/internal/hostdefault"
-	"go-workspace/app/internal/keychain"
 )
 
 // Workspace is one sandbox: a guest of its own, with its own projects, Docker,
@@ -80,7 +79,6 @@ type Config struct {
 	Tool, Image, Cache string
 	File               string // where the list is saved
 	Home               string // for the data of the workspaces; if empty, Cache
-	Passwords          keychain.Store
 	Emit               func(event string, data any)
 }
 
@@ -116,7 +114,7 @@ type Workspaces struct {
 
 const (
 	AppName = "go-workspace"
-	oldName = "go-wifi" // still the name of its passwords in the keychain
+	oldName = "go-wifi" // the first name of the app
 )
 
 var ErrNoWorkspace = errors.New("this workspace does not exist")
@@ -142,9 +140,8 @@ func Open() (*Workspaces, error) {
 	}
 	w := New(Config{
 		Tool: tool, Image: image, Cache: cache,
-		File:      filepath.Join(config, "workspaces.json"),
-		Home:      filepath.Join(config, "workspaces"),
-		Passwords: keychain.Keychain{Service: oldName, Label: "WiFi in go-workspace"},
+		File: filepath.Join(config, "workspaces.json"),
+		Home: filepath.Join(config, "workspaces"),
 	})
 	return w, w.Load()
 }
@@ -186,7 +183,7 @@ func (w *Workspaces) Load() error {
 		}
 	}
 	if len(w.list) == 0 {
-		w.list = append(w.list, Workspace{ID: FirstWorkspace, Name: "Main", Settings: guest.Settings{Adapter: true, Network: "open"}, Access: &Access{}})
+		w.list = append(w.list, Workspace{ID: FirstWorkspace, Name: "Main", Settings: guest.Settings{Network: "open"}, Access: &Access{}})
 	}
 	for i := range w.list {
 		w.list[i].Net.Policy.AllowCluster()
@@ -261,14 +258,13 @@ func (w *Workspaces) Guest(id string) (*guest.Guest, error) {
 			return nil, err
 		}
 		g = guest.New(guest.Config{
-			ID: id, Tool: w.Tool, Image: w.Image, Cache: w.Cache, Folder: w.folder(id), Home: home, Passwords: w.Passwords, Mac: &w.mac,
+			ID: id, Tool: w.Tool, Image: w.Image, Cache: w.Cache, Folder: w.folder(id), Home: home, Mac: &w.mac,
 			Changed: func(s guest.Status) {
-				w.Emit("status", State{id, s, nil})
+				w.Emit("status", State{id, s})
 				if s.State == "stopped" {
 					w.host.End(id, "")
 				}
 			},
-			WiFiChanged:    func(f guest.WiFi) { w.Emit("wifi", State{id, guest.Status{}, &f}) },
 			TrafficChanged: func() { w.Emit("traffic", State{Workspace: id}) },
 			Shares:         func() []guest.Share { return w.shares(id) },
 			Access:         func(service string) bool { return w.allows(id, service) },
@@ -289,7 +285,6 @@ func (w *Workspaces) index(id string) int {
 type State struct {
 	Workspace string       `json:"workspace"`
 	Status    guest.Status `json:"status"`
-	WiFi      *guest.WiFi  `json:"wifi,omitempty"`
 }
 
 // Now is the state of all workspaces, for the app's page when it loads.
@@ -304,8 +299,7 @@ func (w *Workspaces) Now() Now { return Now{First: !w.seen.Swap(true), States: w
 func (w *Workspaces) States() (all []State) {
 	for _, s := range w.List() {
 		if g, err := w.Guest(s.ID); err == nil {
-			wifi := g.WiFi()
-			all = append(all, State{s.ID, g.Status(), &wifi})
+			all = append(all, State{s.ID, g.Status()})
 		}
 	}
 	return all
@@ -323,7 +317,7 @@ var (
 	notInID     = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
-// Create adds a workspace. The adapter stays with the one that has it.
+// Create adds a workspace.
 func (w *Workspaces) Create(name string) (Workspace, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 60 {
@@ -395,13 +389,6 @@ func (w *Workspaces) Start(id string, s guest.Settings) error {
 		return err
 	}
 	w.mu.Lock()
-	for other, o := range w.guests {
-		if st := o.Status(); s.Adapter && other != id && st.Adapter && st.State != "stopped" {
-			name := w.list[w.index(other)].Name
-			w.mu.Unlock()
-			return fmt.Errorf("the WiFi adapter is in use by the workspace %s: stop that one, or switch the adapter off here", name)
-		}
-	}
 	if i := w.index(id); i >= 0 {
 		w.list[i].Settings = s
 		err = w.save()
@@ -581,33 +568,6 @@ func (w *Workspaces) Status(id string) (guest.Status, error) {
 	return g.Status(), nil
 }
 
-// Scan lists the networks that the adapter of a workspace hears.
-func (w *Workspaces) Scan(ctx context.Context, id string) (json.RawMessage, error) {
-	g, err := w.Guest(id)
-	if err != nil {
-		return nil, err
-	}
-	return g.Scan(ctx)
-}
-
-// Connect joins a WiFi network.
-func (w *Workspaces) Connect(id string, j guest.Join) error {
-	g, err := w.Guest(id)
-	if err != nil {
-		return err
-	}
-	return g.Connect(j)
-}
-
-// Disconnect leaves the WiFi network.
-func (w *Workspaces) Disconnect(id string) error {
-	g, err := w.Guest(id)
-	if err == nil {
-		g.Disconnect()
-	}
-	return err
-}
-
 // AddOns reports the state of all add-ons.
 func (w *Workspaces) AddOns(ctx context.Context, id string) (guest.AddOns, error) {
 	g, err := w.Guest(id)
@@ -711,12 +671,6 @@ func (w *Workspaces) StopForward(id string, local int) error {
 	}
 	return err
 }
-
-// SavedNetworks lists the networks with a saved password.
-func (w *Workspaces) SavedNetworks() ([]string, error) { return w.Passwords.List() }
-
-// Forget deletes a saved password.
-func (w *Workspaces) Forget(ssid string) error { return w.Passwords.Delete(ssid) }
 
 // Terminal connects c to a new shell. Its first frame says where.
 func (w *Workspaces) Terminal(c guest.Conn) error {

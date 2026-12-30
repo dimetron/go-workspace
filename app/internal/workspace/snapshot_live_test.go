@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 )
 
 // TestLiveSnapshots takes a snapshot of a running workspace, duplicates it and
@@ -29,7 +28,7 @@ func TestLiveSnapshots(t *testing.T) {
 	defer os.RemoveAll(dir)
 	w := New(Config{
 		Tool: cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")), Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+		File: filepath.Join(dir, "workspaces.json"),
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)
@@ -97,9 +96,9 @@ func TestLiveSnapshots(t *testing.T) {
 	}
 }
 
-// TestLiveWithoutAdapter needs a Mac without the adapter. It also starts with
-// data in the folder that earlier versions used.
-func TestLiveWithoutAdapter(t *testing.T) {
+// TestLiveOldData starts with data in the folder that earlier versions used, and
+// with their names of the volumes.
+func TestLiveOldData(t *testing.T) {
 	if os.Getenv("GO_WORKSPACE_LIVE") == "" {
 		t.Skip("set GO_WORKSPACE_LIVE=1 to start a guest")
 	}
@@ -115,22 +114,17 @@ func TestLiveWithoutAdapter(t *testing.T) {
 	open := func(home string) *Workspaces {
 		w := New(Config{
 			Tool: cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")), Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir, Home: home,
-			File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{},
+			File: filepath.Join(dir, "workspaces.json"),
 		})
 		if err := w.Load(); err != nil {
 			t.Fatal(err)
 		}
-		if err := w.Start(FirstWorkspace, guest.Settings{Adapter: true, Network: "none"}); err != nil {
+		if err := w.Start(FirstWorkspace, guest.Settings{Network: "none"}); err != nil {
 			t.Fatal(err)
 		}
 		return w
 	}
 	w := open("")
-	if s, _ := w.Status(FirstWorkspace); s.State != "running" || s.Adapter {
-		t.Errorf("%+v", s)
-	} else if !s.Missing {
-		t.Error("not reported as missing")
-	}
 	_, err = w.output(t.Context(), FirstWorkspace, "sh", "-c", "echo kept >/projects/f")
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +132,20 @@ func TestLiveWithoutAdapter(t *testing.T) {
 	if _, err := w.TakeSnapshot(FirstWorkspace, "old"); err != nil {
 		t.Fatal(err)
 	}
+	g, err := w.Guest(FirstWorkspace)
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.StopAll()
+	named, _ := filepath.Glob(filepath.Join(g.Volumes(), "go-workspace-*.ext4"))
+	if len(named) != 6 {
+		t.Fatalf("volumes: %v", named)
+	}
+	for _, f := range named {
+		if err := os.Rename(f, filepath.Join(filepath.Dir(f), strings.Replace(filepath.Base(f), "go-workspace-", "go-wifi-", 1))); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	w = open(filepath.Join(dir, "home"))
 	defer w.StopAll()

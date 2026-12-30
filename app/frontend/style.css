@@ -48,7 +48,6 @@ select, input:not([type=checkbox], [type=radio]) { width: 100%; background: var(
 .note.bad { color: var(--bad); }
 .progress { height: 2px; margin-top: 10px; border-radius: 1px; background: var(--line); overflow: hidden; }
 .progress::before { content: ""; display: block; height: 100%; width: 35%; background: var(--accent); animation: slide 1.4s var(--ease) infinite; }
-.progress.timed::before { width: 100%; transform-origin: left; animation: fill 11s linear forwards; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(.96); } }
 
@@ -82,7 +81,7 @@ kbd { font: inherit; color: var(--dim); }
 main { flex: 1; min-height: 0; display: flex; }
 #rail { flex: none; width: 48px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; background: var(--panel); border-right: 1px solid var(--line); }
 #rail .icon { width: 34px; height: 34px; }
-.on-mac :is(#state, #wifi-state, #phone-link, #addon-state) { display: none; }
+.on-mac :is(#state, #phone-link, #addon-state) { display: none; }
 #rail .rule { width: 22px; height: 1px; margin: 4px 0; background: var(--line); }
 #rail [aria-current=page] { background: var(--raised); color: var(--text); }
 #desk { flex: 1; min-width: 0; display: flex; }
@@ -125,7 +124,6 @@ ul.box:empty { display: none; }
 .tabs button:hover:enabled { color: var(--text); }
 .tabs button[aria-selected=true], .tabs button[aria-selected=true]:hover:enabled { color: var(--text); border-bottom-color: var(--accent); }
 
-#login { margin-top: 10px; }
 
 footer { flex: none; height: 26px; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--panel); border-top: 1px solid var(--line); }
 footer button { display: flex; align-items: center; gap: 6px; max-width: 260px; height: 22px; padding: 0 8px; background: none; border: 0; border-radius: 4px; color: var(--dim); font-size: 12px; }
@@ -204,7 +202,6 @@ footer .on { color: var(--accent); }
 .sizes .zoom:hover { color: inherit; }
 .bar .path { padding-left: 6px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .via { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
-.via.wifi { color: var(--accent); }
 .page { flex: 1; min-height: 0; display: grid; place-items: center; padding: 24px; }
 .trouble { margin: 0; max-width: 46ch; text-align: center; color: var(--dim); font-size: 15px; overflow-wrap: anywhere; }
 .lines { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; padding: 10px 0; }
@@ -293,25 +290,9 @@ textarea { width: 100%; min-height: 66px; max-height: 340px; padding: 6px 8px; r
 #routes th { font-weight: 400; text-align: left; color: var(--dim); }
 #routes th, #routes td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line); }
 
-/* Networks */
-#networks { padding: 4px; }
-#networks > li { margin: 0; }
-.network > button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 8px; text-align: left; background: none; border-color: transparent; }
-.network > button:hover:enabled { background: #222831; }
 .text { flex: 1; min-width: 0; }
 .text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text small { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
-.unnamed { color: var(--dim); font-style: italic; }
-.network.on b { color: var(--accent); }
-.network b { font-weight: 500; }
-.network > button > svg:last-child { width: 15px; height: 15px; color: var(--dim); }
-.network.on > button > svg:last-child { color: var(--accent); }
-.network.open > button { background: #222831; border-radius: var(--radius) var(--radius) 0 0; }
-.signal rect { fill: #4a5361; stroke: none; }
-.signal rect.lit { fill: var(--text); }
-.join { padding: 6px 8px 12px 36px; margin-bottom: 4px; background: #222831; border-radius: 0 0 var(--radius) var(--radius); }
-.join form { display: grid; gap: 10px; justify-items: start; }
-.join .field { width: 100%; }
 
 /* Docker and k3s */
 .items:not(:empty) { margin-top: 8px; }

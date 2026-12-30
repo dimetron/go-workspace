@@ -22,7 +22,7 @@ import (
 func otherMac(t *testing.T) (*workspace.Workspaces, *Links) {
 	t.Helper()
 	dir := t.TempDir()
-	w := workspace.New(workspace.Config{Cache: filepath.Join(dir, "cache"), File: filepath.Join(dir, "w.json"), Passwords: &keychain.Memory{}})
+	w := workspace.New(workspace.Config{Cache: filepath.Join(dir, "cache"), File: filepath.Join(dir, "w.json")})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -139,15 +139,6 @@ func TestRemotes(t *testing.T) {
 		s, _ := n.data.(workspace.State)
 		return n.event == "status" && s.Workspace == "work:main" && s.Status.State == "running"
 	})
-	reset := make(chan bool, 5)
-	r.OnReroute("work:main", func() { reset <- true })
-	for _, state := range []string{"joining", "connected", "connected", "off"} {
-		there.Emit("wifi", workspace.State{Workspace: "main", WiFi: &guest.WiFi{State: state}})
-	}
-	waitFor(t, heard, "wifi off", func(n news) bool { s, _ := n.data.(workspace.State); return s.WiFi != nil && s.WiFi.State == "off" })
-	if len(reset) != 2 {
-		t.Errorf("connections were cut %d times, not when the network changed", len(reset))
-	}
 
 	// Terminals and pages reach that Mac, which says that nothing runs.
 	if _, err := r.Browser("work:main"); err == nil || !strings.Contains(err.Error(), "not running") {

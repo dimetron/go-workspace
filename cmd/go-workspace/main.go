@@ -1,5 +1,4 @@
-// go-workspace boots a local Linux guest with gvx and connects a USB WiFi adapter
-// to it.
+// go-workspace boots a local Linux guest with gvx.
 package main
 
 import (
@@ -11,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"strconv"
 	"strings"
 
 	"z.gfire.dev/gvx/pkg/gvx"
@@ -20,22 +18,13 @@ import (
 
 	"go-workspace/internal/natwatch"
 	"go-workspace/internal/profile"
-	"go-workspace/internal/usb"
-	"go-workspace/internal/usbproxy"
-	"go-workspace/internal/wificli"
 )
 
-const usage = `go-workspace boots a local Linux guest (gvx) with a USB WiFi adapter attached.
+const usage = `go-workspace boots a local Linux guest (gvx).
 
-  go-workspace scan [flags]        list nearby networks, from inside the guest
-  go-workspace info                show the adapter, from inside the guest
   go-workspace shell [flags]       open a shell in the guest (flags as for run)
-  go-workspace host COMMAND        run a radio command on macOS without a guest
-  go-workspace run [flags] IMAGE   run any image with the adapter attached
-                              (rungvx syntax, plus the two flags below)
+  go-workspace run [flags] IMAGE   run any image (rungvx syntax, plus the flag below)
 
-  --usb VENDOR:PRODUCT[@LOCATION] | none
-        the USB device to attach
   --local-subnet CIDR[,CIDR...]
         private subnets the guest may reach through this Mac's own network;
         naming any closes all the others, and the Mac itself
@@ -58,15 +47,10 @@ func run(args []string) int {
 	switch args[0] {
 	case "workspace", "ws", "sandbox", "project", "disk", "link", "proxy":
 		return appCommand(args)
-	case "host":
-		return host(args[1:])
 	case "attach":
 		return attach(args[1:])
 	case "shell":
 		return guest(append([]string{"-it"}, args[1:]...), "/bin/sh", "-l")
-	case "scan", "info":
-		// The radio commands need no network, so give the guest none.
-		return guest([]string{"--net=none"}, append([]string{"wifi"}, args...)...)
 	}
 	if args[0] == "run" {
 		limitGarbage()
@@ -88,16 +72,6 @@ func limitGarbage() {
 	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(garbagePercent)
 	}
-}
-
-// host runs a radio command in this process, for driver development.
-func host(args []string) int {
-	dir, err := linuxDir()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "go-workspace:", err)
-		return 1
-	}
-	return wificli.Main(wificli.DefaultID, filepath.Join(dir, "src", "rtw8822b_fw.bin"), args, os.Stdout, os.Stderr)
 }
 
 // guest runs argv in the bundled image.
@@ -138,17 +112,14 @@ func linuxDir() (string, error) {
 
 // plugin adds the go-workspace flags to rungvx run.
 type plugin struct {
-	device string
-	local  []netip.Prefix
-	watch  bool
+	local []netip.Prefix
+	watch bool
 }
 
-func (p *plugin) Name() string         { return "usb" }
-func (p *plugin) BuildSummary() string { return "usbfs-proxy" }
+func (p *plugin) Name() string         { return "go-workspace" }
+func (p *plugin) BuildSummary() string { return "netwatch" }
 
 func (p *plugin) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&p.device, "usb", fmt.Sprintf("%04x:%04x", wificli.DefaultID.Vendor, wificli.DefaultID.Product),
-		"USB device to attach as VENDOR:PRODUCT[@LOCATION] in hex, or none")
 	fs.Func("local-subnet", "Private subnet that the guest may reach through the host's network, as CIDR or a single address; repeat or separate with commas. Closes every other private subnet and the host itself", func(v string) error {
 		subnets, err := parseSubnets(v)
 		p.local = append(p.local, subnets...)
@@ -174,14 +145,6 @@ func (p *plugin) ApplyConfig(cfg *gvx.Config) error {
 		cfg.IsolateLAN = true
 		cfg.IsolateLANAllow = p.local
 	}
-	if p.device == "none" {
-		return nil
-	}
-	id, err := parseID(p.device)
-	if err != nil {
-		return err
-	}
-	cfg.Extensions = append(cfg.Extensions, &usbproxy.Extension{ID: id})
 	return nil
 }
 
@@ -201,22 +164,4 @@ func parseSubnets(s string) ([]netip.Prefix, error) {
 		out = append(out, p)
 	}
 	return out, netbackend.ValidateIsolateLANAllow(out)
-}
-
-func parseID(s string) (usb.ID, error) {
-	dev, loc, hasLoc := strings.Cut(s, "@")
-	v, p, ok := strings.Cut(dev, ":")
-	hex := func(s string, bits int) uint64 {
-		n, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(s), "0x"), 16, bits)
-		ok = ok && err == nil
-		return n
-	}
-	id := usb.ID{Vendor: uint16(hex(v, 16)), Product: uint16(hex(p, 16))}
-	if hasLoc {
-		id.Location = uint32(hex(loc, 32))
-	}
-	if !ok {
-		return usb.ID{}, fmt.Errorf("--usb %q: want VENDOR:PRODUCT[@LOCATION], for example 2357:012d@08320000", s)
-	}
-	return id, nil
 }

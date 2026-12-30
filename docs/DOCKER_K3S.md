@@ -49,7 +49,7 @@ machine that has your home folder mounted.
 | Files of the Mac | no ✓ | no ✓ |
 | `/projects` and other files of the workspace | only with `-v` ✓ | treat as yes |
 | Processes of the workspace | no ✓ | with `--pid=host` ✓ |
-| Devices | the harmless ones (`null`, `tty`, …) ✓ | all of the workspace ✓, so also the USB WiFi adapter if it has one |
+| Devices | the harmless ones (`null`, `tty`, …) ✓ | all of the workspace ✓ |
 | Capabilities | Docker's usual set ✓ | all ✓ |
 | Containers in the same Docker network | yes ✓ | yes |
 | Containers in another Docker network | no ✓ | no |
@@ -169,7 +169,7 @@ in `workspaces.go`). Commands inside the workspace always work.
 
 Tailscale does not need `proxy_arp`, but the two can meet. With it, a node answers ARP requests for
 each address that it routes to another link. So do not combine `tailscale set --accept-routes` with a
-subnet router for a network that the workspace is in itself, such as that of the WiFi adapter: the
+subnet router for a network that the workspace is in itself. The
 workspace could then answer for other computers there. `--accept-routes` is off by default on Linux.
 
 ## Using them
@@ -289,7 +289,7 @@ databases recover from it, but stop the workspace first if you want to be sure.
 
 | You want to | Do this |
 |---|---|
-| run code that you do not trust | a workspace of its own, network set to "Internet" or "None", no adapter |
+| run code that you do not trust | a workspace of its own, network set to "Internet only" or "Nothing" |
 | keep clients or credentials apart | one workspace for each |
 | try something risky on a cluster | take a snapshot first, or duplicate the workspace |
 | let a container build containers | mount `/var/run/docker.sock`, knowing that it then controls the workspace |

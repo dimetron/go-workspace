@@ -1,7 +1,9 @@
 package guest
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,8 +19,6 @@ func TestRunArgs(t *testing.T) {
 		want string
 		not  string
 	}{
-		{Settings{Adapter: true, Network: "open"}, "run", "--usb=none"},
-		{Settings{Network: "open"}, "--usb=none", ""},
 		{Settings{Network: "local"}, "--local-subnet=192.168.1.0/24", ""},
 		{Settings{Network: "internet"}, "--net=nat,isolate-lan", ""},
 		{Settings{Network: "none"}, "--net=none", "--auto-publish-addr"},
@@ -43,11 +43,9 @@ func TestRunArgs(t *testing.T) {
 
 func TestExplain(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                       "The guest stopped.",
-		"rungvx: platform=hvf\n": "The guest stopped.",
-		"open 2357:012d: usb: device not found\n":                                         "The USB adapter is not plugged in.",
-		"open 2357:012d: usb: device claimed by another process\n":                        "The USB adapter is in use. Disconnect, or stop the other program or terminal.",
-		"wifi: the network did not accept the password\n":                                 "the network did not accept the password",
+		"":                                      "The guest stopped.",
+		"rungvx: platform=hvf\n":                "The guest stopped.",
+		"go-workspace-guest: listen unix: no\n": "listen unix: no",
 		"rungvx: platform=hvf\nfirst\nrungvx run: something broke\n\n":                    "rungvx run: something broke",
 		"rungvx run: something broke\nStopping watchdog\nWatchdog stopped\n":              "rungvx run: something broke",
 		"rungvx: platform=hvf\nEXEC: []string{\"cat\"}\nStarting watchdog, period: 45s\n": "The guest stopped.",
@@ -68,18 +66,28 @@ func TestTail(t *testing.T) {
 	}
 }
 
-func TestConnectArgs(t *testing.T) {
-	j := Join{SSID: "-home", BSSID: "02:00:00:00:00:01", Channel: 44, Password: "secret123"}
-	args, err := connectArgs(j, Net{Plan: routing.Plan{Mac: "10.1.0.0/16"}})
-	if err != nil {
-		t.Fatal(err)
+func TestRenameVolumes(t *testing.T) {
+	dir := t.TempDir()
+	put := func(name, data string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	line := strings.Join(args, " ")
-	if !strings.HasSuffix(line, `-channels 44 -plan {"rest":"","mac":"10.1.0.0/16","wifi":"","phone":"","dns":null} -- -home`) || strings.Contains(line, "secret") {
-		t.Error(line)
+	put("go-wifi-home.ext4", "home")
+	put("go-wifi-docker.ext4", "old docker")
+	put("go-workspace-docker.ext4", "docker") // must not be replaced
+	for range 2 {
+		if err := renameVolumes(dir); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := connectArgs(Join{}, Net{}); err == nil {
-		t.Error("accepted an empty name")
+	for name, want := range map[string]string{"go-workspace-home.ext4": "home", "go-workspace-docker.ext4": "docker", "go-wifi-docker.ext4": "old docker"} {
+		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v", name, b, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "go-wifi-home.ext4")); err == nil {
+		t.Error("the old name is still there")
 	}
 }
 

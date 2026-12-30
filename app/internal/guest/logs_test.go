@@ -9,8 +9,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"go-workspace/app/internal/keychain"
 )
 
 // TestLiveRunLog boots a guest, kills its helper as a crash would, and reads
@@ -33,7 +31,7 @@ func TestLiveRunLog(t *testing.T) {
 	stopped := make(chan Status, 10)
 	g := New(Config{
 		ID: "logtest", Tool: filepath.Join(root, "go-workspace"), Image: filepath.Join(root, "linux/image.tar"),
-		Cache: filepath.Join(root, "linux/cache"), Folder: home, Passwords: &keychain.Memory{},
+		Cache: filepath.Join(root, "linux/cache"), Folder: home,
 		Changed: func(s Status) {
 			if s.State == "stopped" && s.Error != "" {
 				stopped <- s

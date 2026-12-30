@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://taskfile.dev/schema.json
 #
-# go-workspace: boot a gvx Linux guest with a USB WiFi adapter. No cgo, no Docker.
+# go-workspace: boot a gvx Linux guest. No cgo, no Docker.
 # Everything the guest needs ends up in ./linux.
 version: '3'
 
@@ -13,10 +13,7 @@ vars:
   ALPINE: 3.25.1
   ALPINE_SHA256: ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964
   ALPINE_X86_SHA256: b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53
-  FIRMWARE_SHA256: a72da690597bfa99d8eb6fc2ab090d18d8ad92ac2befd35db1c9e3662d8d8418
-  LICENCE_SHA256: a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e
   APP: build/go-workspace.app
-  FIRMWARE_URL: https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main
 
 tasks:
   default:
@@ -31,7 +28,7 @@ tasks:
   host:
     desc: Build and sign the macOS binary
     run: once # both build and packages need it
-    sources: ['{cmd,internal}/**/*.go', '**/*.s', go.mod, go.sum, entitlements.plist, internal/**/*.bin]
+    sources: ['{cmd,internal}/**/*.go', '**/*.s', go.mod, go.sum, entitlements.plist]
     generates: [go-workspace]
     cmds:
       # Build to a new inode: macOS caches the signature of a replaced file.
@@ -41,26 +38,38 @@ tasks:
 
   image:
     desc: Build the guest image linux/image.tar from the Dockerfile, inside a guest of our own
+    if: '[ -z "${IMAGE_READY:-}" ]' # CI brings linux/image.tar from another machine
     deps: [host, fetch]
-    sources: [Dockerfile, .dockerignore, apk.list, 'guest/**/*', '{cmd,internal}/**/*.go', go.mod, go.sum, internal/**/*.bin, Taskfile.yml]
+    sources: [Dockerfile, .dockerignore, apk.list, 'guest/**/*', '{cmd,internal}/**/*.go', go.mod, go.sum, Taskfile.yml]
     generates: [linux/image.tar]
     cmds:
-      - GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o linux/src/wifi ./cmd/wifi
+      - GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o linux/src/go-workspace-guest ./cmd/go-workspace-guest
       - mkdir -p linux/build
       - go run ./cmd/mkimage -name go-workspace/base:latest -o linux/build/base.tar -base linux/src/alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
       - >-
-        ./go-workspace run --usb=none --pull=never --cache-dir linux/build/cache -v "$PWD:/src:ro" -v "$PWD/linux/build:/out" -v layers:/var/lib/containers
+        ./go-workspace run --pull=never --cache-dir linux/build/cache -v "$PWD:/src:ro" -v "$PWD/linux/build:/out" -v layers:/var/lib/containers
         linux/build/base.tar sh /src/guest/build-image --build-arg ALPINE={{.ALPINE}}
       # The image has to start, and to have what a workspace needs.
       - >-
-        ./go-workspace run --nftables --usb=none --net=none --pull=never --cache-dir linux/build/cache linux/build/image.tar
-        sh -euc 'iptables -t nat -L -n >/dev/null; nft list ruleset; wifi help >/dev/null 2>&1; zsh -lic "starship prompt" >/dev/null; claude --version >/dev/null; pi --version >/dev/null; oc version --client >/dev/null; /usr/bin/tailscale version >/dev/null; apk info -v | sort' > linux/packages.txt
+        ./go-workspace run --nftables --net=none --pull=never --cache-dir linux/build/cache linux/build/image.tar
+        sh -euc 'iptables -t nat -L -n >/dev/null; nft list ruleset; go-workspace-guest help >/dev/null; zsh -lic "starship prompt" >/dev/null; claude --version >/dev/null; pi --version >/dev/null; oc version --client >/dev/null; /usr/bin/tailscale version >/dev/null; apk info -v | sort' > linux/packages.txt
       - chmod 644 linux/build/image.tar
       - mv -f linux/build/image.tar linux/image.tar
       - rm -rf linux/build
 
+  image:ci:
+    desc: Build linux/image.tar with the buildah of a Linux machine for arm64, for CI without a hypervisor
+    deps: [fetch]
+    platforms: [linux/arm64]
+    cmds:
+      - go build -trimpath -ldflags='-s -w' -o linux/src/go-workspace-guest ./cmd/go-workspace-guest
+      # The same as guest/build-image.
+      - buildah build --timestamp 0 -t go-workspace --build-arg ALPINE={{.ALPINE}} .
+      - rm -f linux/image.tar
+      - buildah push -q go-workspace oci-archive:linux/image.tar:go-workspace/linux:latest
+
   fetch:
-    desc: Download the pinned Alpine root filesystem and adapter firmware
+    desc: Download the pinned Alpine root filesystem
     run: once
     cmds:
       - task: fetch:one
@@ -68,16 +77,6 @@ tasks:
           FILE: alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
           URL: https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
           SHA256: '{{.ALPINE_SHA256}}'
-      - task: fetch:one
-        vars:
-          FILE: rtw8822b_fw.bin
-          URL: '{{.FIRMWARE_URL}}/rtw88/rtw8822b_fw.bin'
-          SHA256: '{{.FIRMWARE_SHA256}}'
-      - task: fetch:one
-        vars:
-          FILE: LICENCE.rtlwifi-firmware.txt
-          URL: '{{.FIRMWARE_URL}}/LICENSES/LICENCE.rtlwifi-firmware.txt'
-          SHA256: '{{.LICENCE_SHA256}}'
 
   fetch:one:
     internal: true
@@ -164,9 +163,9 @@ tasks:
           rm -r {{.STAGE}}/src
         else
           echo {{.ALPINE}} > {{.STAGE}}/ALPINE
-          GOOS=linux GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o {{.STAGE}}/src/linux/src/wifi ./cmd/wifi
+          GOOS=linux GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o {{.STAGE}}/src/linux/src/go-workspace-guest ./cmd/go-workspace-guest
           cp -R Dockerfile .dockerignore apk.list guest {{.STAGE}}/src/
-          cp linux/src/alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz linux/src/rtw8822b_fw.bin linux/src/LICENCE.rtlwifi-firmware.txt {{.STAGE}}/src/linux/src/
+          cp linux/src/alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz {{.STAGE}}/src/linux/src/
           go run ./cmd/mkimage -name go-workspace/base:latest -arch {{.GOARCH}} -o {{.STAGE}}/base.tar -base linux/src/alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz
           rmdir {{.STAGE}}/linux
         fi
@@ -223,11 +222,11 @@ tasks:
       - iconutil -c icns -o build/icon.icns build/icon.iconset
 
   test:
-    desc: Vet both targets and run the unit tests (no adapter needed)
+    desc: Vet both targets and run the unit tests
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - GOOS=linux GOARCH=arm64 go vet ./cmd/wifi ./internal/usb ./internal/usbfs ./internal/wificli
+      - GOOS=linux GOARCH=arm64 go vet ./cmd/go-workspace-guest ./internal/inguest
       - GOOS=windows GOARCH=arm64 go vet ./cmd/go-workspace
       - cd app && GOOS=linux GOARCH=amd64 go vet ./server ./internal/remote && GOOS=windows GOARCH=arm64 go vet -tags production . ./internal/{browser,files,guest,keychain,macshell,setup,workspace} ./installer
       - go test ./...
@@ -242,13 +241,13 @@ tasks:
       - cd app && go test -tags production,purego -count=1 -timeout 30m -p 1 -run TestLive -v ./...
 
   test:guest:
-    desc: Run the tests of the guest-only code, inside a guest (no adapter needed)
+    desc: Run the tests of the guest-only code, inside a guest
     deps: [build]
     cmds:
-      - GOOS=linux GOARCH=arm64 go test -c -o build/wificli.test ./internal/wificli
-      - ./go-workspace run --usb=none --net=none --pull=never --cache-dir linux/cache -v "$PWD/build:/t" linux/image.tar /t/wificli.test
+      - GOOS=linux GOARCH=arm64 go test -c -o build/inguest.test ./internal/inguest
+      - ./go-workspace run --net=none --pull=never --cache-dir linux/cache -v "$PWD/build:/t" linux/image.tar /t/inguest.test
       # Once more with the network of the Mac, for the routes.
-      - ./go-workspace run --usb=none --pull=never --cache-dir linux/cache -v "$PWD/build:/t" linux/image.tar /t/wificli.test -test.run TestRoutes
+      - ./go-workspace run --pull=never --cache-dir linux/cache -v "$PWD/build:/t" linux/image.tar /t/inguest.test -test.run TestRoutes
 
   audit:
     desc: Check the base image's signature and scan the guest image for known vulnerabilities (needs grype)
@@ -278,11 +277,6 @@ tasks:
         gpg --homedir "$home" --status-fd 1 --verify - linux/src/{{.BASE}} 2>/dev/null | grep -q "VALIDSIG {{.KEY}}"
       echo "{{.BASE}}: signed by Alpine ({{.KEY}})"
 
-  scan:
-    desc: 'Scan for networks from inside the guest (needs the adapter)'
-    deps: [build]
-    cmd: ./go-workspace scan {{.CLI_ARGS}}
-
   clean:
     desc: Remove build output and the guest layer cache (keeps downloads)
-    cmd: rm -rf build go-workspace go-workspace.tmp linux/image.tar linux/cache linux/build linux/src/wifi
+    cmd: rm -rf build go-workspace go-workspace.tmp linux/image.tar linux/cache linux/build linux/src/go-workspace-guest

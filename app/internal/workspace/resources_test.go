@@ -13,7 +13,7 @@ func TestDescribe(t *testing.T) {
 		args            []string
 		name, kind, who string
 	}{
-		{[]string{"/x/go-workspace", "run", "--usb=none", "image.tar"}, "go-workspace run", "helper", ""},
+		{[]string{"/x/go-workspace", "run", "image.tar"}, "go-workspace run", "helper", ""},
 		{[]string{"/x/go-workspace", "exec", "-S", "/tmp/a/guest.sock", "-i", "-t", "--", "zsh"}, "terminal", "terminal", "w1"},
 		{[]string{"/x/go-workspace", "exec", "-S", "/tmp/a/guest.sock", "--", "git", "status"}, "git", "command", "w1"},
 		{nil, "process", "helper", ""},

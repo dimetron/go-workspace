@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"maps"
 	"net/url"
 	"os"
@@ -33,12 +35,40 @@ const addonTimeout = 10 * time.Minute // the first start downloads the packages
 
 // volumes outlive the guest.
 var volumes = []string{
-	"go-wifi-docker:/var/lib/docker",
-	"go-wifi-k3s:/var/lib/rancher",
-	"go-wifi-registry:/var/lib/registry",
-	"go-wifi-packages:/etc/apk/cache",
+	volumePrefix + "docker:/var/lib/docker",
+	volumePrefix + "k3s:/var/lib/rancher",
+	volumePrefix + "registry:/var/lib/registry",
+	volumePrefix + "packages:/etc/apk/cache",
 	projectsVolume,
-	"go-wifi-home:/root",
+	volumePrefix + "home:/root",
+}
+
+const (
+	volumePrefix    = "go-workspace-"
+	oldVolumePrefix = "go-wifi-" // the first name of the app
+)
+
+// renameVolumes gives the volumes in a folder the names of today. A snapshot can
+// bring back the old ones. The guest must not run. What has a volume with the
+// new name already stays as it is: both can have data.
+func renameVolumes(folder string) error {
+	old, err := filepath.Glob(filepath.Join(folder, oldVolumePrefix+"*.ext4"))
+	if err != nil {
+		return err
+	}
+	for _, f := range old {
+		to := filepath.Join(folder, volumePrefix+strings.TrimPrefix(filepath.Base(f), oldVolumePrefix))
+		if _, err := os.Lstat(to); err == nil {
+			log.Printf("volumes: %s is not used, because %s is there too", f, filepath.Base(to))
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := os.Rename(f, to); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AddOns is the answer of `addon status`, with how to use both from the Mac.

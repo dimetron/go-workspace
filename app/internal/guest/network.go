@@ -33,8 +33,8 @@ func (n Net) Checked() (Net, error) {
 	return n, err
 }
 
-// paths is the part of it for `wifi connect` and `wifi phone`. With the phone
-// switched off, nothing leads to it.
+// paths is the plan for the program in the guest that sets the routes. With the
+// phone switched off, nothing leads to it.
 func (n Net) paths() string {
 	plan := n.Plan
 	if !n.IPhone.On {
@@ -43,10 +43,7 @@ func (n Net) paths() string {
 			plan.Rest = ""
 		}
 	}
-	b, _ := json.Marshal(struct {
-		routing.Plan
-		DNS []string `json:"dns"`
-	}{plan, n.DNS})
+	b, _ := json.Marshal(plan)
 	return string(b)
 }
 

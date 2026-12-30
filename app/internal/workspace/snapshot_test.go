@@ -20,7 +20,7 @@ func TestSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	volume := func(g *guest.Guest) string { return filepath.Join(g.Volumes(), "go-wifi-projects.ext4") }
+	volume := func(g *guest.Guest) string { return filepath.Join(g.Volumes(), "go-workspace-projects.ext4") }
 	fill := func(n int) []byte {
 		b := make([]byte, n)
 		rand.Read(b)
@@ -74,7 +74,7 @@ func TestSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if two.Settings.Adapter || two.Name != "Second" || two.Settings.Network != "open" {
+	if two.Name != "Second" || two.Settings.Network != "open" {
 		t.Errorf("%+v", two)
 	}
 	copied, _ := w.Guest(two.ID)
@@ -127,7 +127,7 @@ func TestSnapshotSpace(t *testing.T) {
 	const size = 4 << 20
 	write := func() {
 		t.Helper()
-		f, err := os.OpenFile(filepath.Join(g.Volumes(), "go-wifi-docker.ext4"), os.O_WRONLY|os.O_CREATE, 0o600)
+		f, err := os.OpenFile(filepath.Join(g.Volumes(), "go-workspace-docker.ext4"), os.O_WRONLY|os.O_CREATE, 0o600)
 		if err != nil {
 			t.Fatal(err)
 		}

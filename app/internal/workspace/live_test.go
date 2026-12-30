@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"go-workspace/app/internal/guest"
-	"go-workspace/app/internal/keychain"
 	"go-workspace/internal/netwatch"
 	"go-workspace/internal/routing"
 )
@@ -29,7 +28,7 @@ func TestLiveNetwork(t *testing.T) {
 	events := make(chan string, 1000)
 	w := New(Config{
 		Tool: cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")), Image: cmp.Or(os.Getenv("GO_WORKSPACE_IMAGE"), filepath.Join(root, "linux/image.tar")), Cache: dir,
-		File: filepath.Join(dir, "workspaces.json"), Passwords: &keychain.Memory{}, Emit: func(e string, _ any) { events <- e },
+		File: filepath.Join(dir, "workspaces.json"), Emit: func(e string, _ any) { events <- e },
 	})
 	if err := w.Load(); err != nil {
 		t.Fatal(err)

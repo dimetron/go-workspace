@@ -256,13 +256,10 @@ func (b *Browser) newStore(workspace string) (objc.ID, error) {
 		return store.Send(cocoa.Sel("retain")), nil
 	}
 	target := func() (net.Conn, error) { return b.Remotes.Proxy(workspace) }
-	onReroute := func(reset func()) { b.Remotes.OnReroute(workspace, reset) }
 	if _, _, ok := remote.RemoteID(workspace); !ok {
-		g, err := b.Workspaces.Guest(workspace)
-		if err != nil {
+		if _, err := b.Workspaces.Guest(workspace); err != nil {
 			return 0, err
 		}
-		onReroute = g.OnReroute
 	}
 	// Without the proxy, pages would load over the Mac's own network.
 	if !objc.Send[bool](store, cocoa.Sel("respondsToSelector:"), cocoa.Sel("setProxyConfigurations:")) {
@@ -277,7 +274,6 @@ func (b *Browser) newStore(workspace string) (objc.ID, error) {
 		gateway.listener.Close()
 		return 0, err
 	}
-	onReroute(gateway.reset)
 	store.Send(cocoa.Sel("setProxyConfigurations:"), cocoa.Class("NSArray").Send(cocoa.Sel("arrayWithObject:"), proxy))
 	return store.Send(cocoa.Sel("retain")), nil
 }
@@ -298,7 +294,7 @@ func (b *Browser) prepare() error {
 			b.failures[view] = cocoa.GoString(failure.Send(cocoa.Sel("localizedDescription")))
 		}
 	}
-	delegate, err := objc.RegisterClass("GoWiFiBrowserDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
+	delegate, err := objc.RegisterClass("GoWorkspaceBrowserDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
 		{Cmd: cocoa.Sel("webView:didStartProvisionalNavigation:"), Fn: func(_ objc.ID, _ objc.SEL, view, _ objc.ID) { delete(b.failures, view) }},
 		{Cmd: cocoa.Sel("webView:didCommitNavigation:"), Fn: func(_ objc.ID, _ objc.SEL, view, _ objc.ID) { b.loads[view]++ }},
 		{Cmd: cocoa.Sel("webView:didFailProvisionalNavigation:withError:"), Fn: failed},

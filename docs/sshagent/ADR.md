@@ -10,7 +10,7 @@ A workspace must be able to use them without having them.
 ## Decisions
 
 **Lend the agent, not the keys.** `ssh` in the workspace talks to
-`/run/ssh-agent.sock`. `wifi agent` passes the requests to the app, which asks
+`/run/ssh-agent.sock`. `go-workspace-guest agent` passes the requests to the app, which asks
 the agent of the Mac (`internal/sshagent`). Private keys never leave it.
 
 **Only listing and signing.** The app refuses everything else, so a workspace

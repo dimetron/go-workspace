@@ -6,10 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 )
 
@@ -86,11 +84,4 @@ func (k Keychain) Set(key, password string) error {
 
 func (k Keychain) Delete(key string) error {
 	return k.change(func(all map[string]string) { delete(all, key) })
-}
-
-func (k Keychain) List() ([]string, error) {
-	fileLock.Lock()
-	defer fileLock.Unlock()
-	all, err := k.read()
-	return slices.Sorted(maps.Keys(all)), err
 }

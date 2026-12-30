@@ -19,7 +19,6 @@
   <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
   <symbol id="i-projects" viewBox="0 0 20 20"><path d="m10 3 7 3.5-7 3.5-7-3.5L10 3ZM3 10l7 3.5 7-3.5M3 13.5 10 17l7-3.5"/></symbol>
   <symbol id="i-phone" viewBox="0 0 20 20"><rect x="5.5" y="2" width="9" height="16" rx="2.2"/><path d="M8.8 4.4h2.4"/></symbol>
-  <symbol id="i-wifi" viewBox="0 0 20 20"><path d="M2.5 8a11 11 0 0 1 15 0M5 11a7.3 7.3 0 0 1 10 0M7.6 13.8a3.6 3.6 0 0 1 4.8 0M10 16.5h.01"/></symbol>
   <symbol id="i-box" viewBox="0 0 20 20"><path d="m10 2.5 6.5 3.7v7.6L10 17.5l-6.5-3.7V6.2L10 2.5ZM3.5 6.2 10 10l6.5-3.8M10 10v7.5"/></symbol>
   <symbol id="i-settings" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM8 12a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></symbol>
   <symbol id="i-network" viewBox="0 0 20 20"><path d="M7.5 3h5v4h-5zM2.5 13h5v4h-5zM12.5 13h5v4h-5zM10 7v3M5 13v-3h10v3"/></symbol>
@@ -37,7 +36,6 @@
   <symbol id="i-back" viewBox="0 0 20 20"><path d="m12 4.5-5.5 5.5 5.5 5.5"/></symbol>
   <symbol id="i-forward" viewBox="0 0 20 20"><path d="m8 4.5 5.5 5.5L8 15.5"/></symbol>
   <symbol id="i-reload" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3L16 7.5M16 3.5v4h-4"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 20 20"><path d="M5.5 9h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1ZM7 9V6.5a3 3 0 0 1 6 0V9"/></symbol>
   <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></symbol>
   <symbol id="i-copy" viewBox="0 0 20 20"><path d="M8.5 7h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM4.5 13h-.2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v.2"/></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><rect x="3.5" y="4" width="4.6" height="16" rx="1.2"/><rect x="9.7" y="4" width="4.6" height="10" rx="1.2"/><rect x="15.9" y="4" width="4.6" height="13" rx="1.2"/></symbol>
@@ -84,7 +82,6 @@
     <i class="rule"></i>
     <button class="icon" data-view="addons" title="Containers" aria-label="Containers"><svg><use href="#i-box"/></svg></button>
     <button class="icon" data-view="network" title="Network" aria-label="Network"><svg><use href="#i-network"/></svg></button>
-    <button class="icon" data-view="wifi" title="WiFi" aria-label="WiFi"><svg><use href="#i-wifi"/></svg></button>
     <button class="icon" data-view="sandbox" title="Workspace settings" aria-label="Workspace settings"><svg><use href="#i-settings"/></svg></button>
     <span class="space"></span>
     <button class="icon" data-view="resources" title="Resources" aria-label="Resources"><svg><use href="#i-resources"/></svg></button>
@@ -149,30 +146,6 @@
     <div class="strip apply" hidden><p><b>Restart to apply your changes.</b> This closes the tabs of the workspace.</p><button class="primary" form="settings">Restart to apply</button></div>
     <form id="settings" hidden></form>
 
-    <div id="wifi" class="sheets" hidden>
-      <section data-sheet="networks" data-title="Networks" data-icon="wifi">
-        <div class="head"><h2>Networks nearby</h2><button id="scan" disabled>Scan</button></div>
-        <p id="scan-note" class="note" role="status">Scan to list the networks around you. It takes about 10 seconds.</p>
-        <div id="progress" class="progress" hidden></div>
-        <div id="link" class="box" hidden>
-          <div class="head"><h3 id="link-name"></h3><button id="disconnect">Disconnect</button></div>
-          <p id="link-state" class="note" role="status"></p>
-          <button id="login" class="primary" hidden>Open login page</button>
-        </div>
-        <ul id="networks" class="box"></ul>
-      </section>
-      <section id="known" data-sheet="passwords" data-title="Saved passwords" data-icon="lock">
-        <h2>Saved passwords</h2>
-        <p class="note"></p>
-        <ul class="items plain box"></ul>
-      </section>
-      <section data-sheet="adapter" data-title="Adapter" data-icon="settings">
-        <h2>Adapter</h2>
-        <p class="note">Linux uses its own USB WiFi adapter, apart from the WiFi of this Mac.</p>
-        <div class="box"><label class="option"><span class="text"><span>Attach the USB WiFi adapter</span><small>To this workspace, if it is plugged in. One workspace can use it at a time.</small></span><input type="checkbox" class="switch" name="adapter" form="settings"></label></div>
-      </section>
-    </div>
-
     <div id="network" class="sheets" hidden>
       <section data-sheet="access" data-title="Access" data-icon="globe">
         <h2>Access</h2>
@@ -181,23 +154,19 @@
           <label class="option"><input type="radio" name="network" value="open" form="settings"><span class="text"><span>Everything</span><small>Internet, local network and this Mac</small></span></label>
           <label class="option"><input type="radio" name="network" value="local" form="settings"><span class="text"><span>Internet and chosen subnets</span><small>Only the local subnets that are listed for this Mac under Interfaces</small></span></label>
           <label class="option"><input type="radio" name="network" value="internet" form="settings"><span class="text"><span>Internet only</span><small>Not the local network, and not this Mac</small></span></label>
-          <label class="option"><input type="radio" name="network" value="none" form="settings"><span class="text"><span>Nothing</span><small>WiFi and the iPhone still work, if they are on</small></span></label>
+          <label class="option"><input type="radio" name="network" value="none" form="settings"><span class="text"><span>Nothing</span><small>No network at all, and not the iPhone either</small></span></label>
         </div>
       </section>
       <section data-sheet="interfaces" data-title="Interfaces" data-icon="network">
         <div class="head"><h2>Interfaces</h2><button id="refresh-network" class="icon" title="Refresh" aria-label="Refresh"><svg><use href="#i-reload"/></svg></button></div>
         <p id="network-note" class="note" role="status"></p>
         <form id="paths">
-          <fieldset class="box line"><span class="text"><span>Everything that is not listed</span><small>While WiFi is off, it goes through this Mac.</small></span>
-            <span class="segments"><label><input type="radio" name="rest" value="mac"><span>This Mac</span></label><label><input type="radio" name="rest" value="wifi"><span>WiFi</span></label><label><input type="radio" name="rest" value="phone"><span>iPhone</span></label></span></fieldset>
+          <fieldset class="box line"><span class="text"><span>Everything that is not listed</span><small>The iPhone can take it while its use is switched on.</small></span>
+            <span class="segments"><label><input type="radio" name="rest" value="mac"><span>This Mac</span></label><label><input type="radio" name="rest" value="phone"><span>iPhone</span></label></span></fieldset>
           <div class="tabs"></div>
           <fieldset class="way box" data-tab="mac" data-title="This Mac" data-way="mac" data-link="eth0">
             <dl></dl>
             <label class="field"><span>Always through this Mac <small class="found"></small></span><textarea name="mac" rows="3" spellcheck="false" placeholder="192.168.1.0/24"></textarea></label>
-          </fieldset>
-          <fieldset class="way box" data-tab="wifi" data-title="WiFi" data-way="wifi" data-link="wlan0">
-            <dl></dl>
-            <label class="field"><span>Always through WiFi <small class="found"></small></span><textarea name="wifi" rows="3" spellcheck="false" placeholder="10.0.0.0/8&#10;-x 10.1.0.0/16"></textarea></label>
           </fieldset>
           <fieldset class="way box" data-tab="phone" data-title="iPhone" data-way="phone" data-link="phone0">
             <label class="option"><span class="text"><span>Use the iPhone's USB tethering</span><small id="phone-state" role="status"></small></span><input type="checkbox" class="switch" name="phone-on"></label>
@@ -392,7 +361,6 @@
 
 <footer>
   <button data-view="sandbox" id="state" role="status">Stopped</button>
-  <button data-view="wifi" id="wifi-state"><svg><use href="#i-wifi"/></svg><span></span></button>
   <button id="phone-link" hidden><svg><use href="#i-phone"/></svg><span></span></button>
   <button data-view="addons" id="addon-state"><svg><use href="#i-box"/></svg><span></span></button>
   <button id="snapshot-state" title="Snapshots"><svg><use href="#i-history"/></svg><span>Snapshots</span></button>
@@ -576,18 +544,6 @@
 <dialog id="quick" aria-label="Open a file"><input type="search" aria-label="Name of the file" placeholder="Open a file by its name" spellcheck="false" autocomplete="off"><ul role="listbox" aria-label="Files"></ul><p class="note" role="status"></p></dialog>
 <datalist id="addresses"></datalist>
 
-<template id="join">
-  <li class="join">
-    <form>
-      <p class="problem note" hidden></p>
-      <label class="password field"><span>Password</span><input name="password" type="password" autocomplete="off" spellcheck="false"></label>
-      <label class="row remember"><input type="checkbox" name="remember" checked> Save in the Keychain</label>
-      <p class="saved note">The saved password will be used. <button type="button" class="link">Forget it</button></p>
-      <p class="open note">This network has no password. Others nearby can read traffic that is not encrypted.</p>
-      <button class="primary connect">Connect</button>
-    </form>
-  </li>
-</template>
 <script type="module" src="app.js"></script>
 </body>
 </html>

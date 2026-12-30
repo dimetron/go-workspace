@@ -7,7 +7,6 @@ import (
 	"crypto/subtle"
 	"io"
 	"net"
-	"sync"
 	"time"
 )
 
@@ -19,9 +18,6 @@ type gateway struct {
 	listener net.Listener
 	password string
 	target   func() (net.Conn, error) // connects to the guest's proxy
-
-	mu    sync.Mutex
-	conns map[net.Conn]struct{}
 }
 
 const proxyUser = "go-workspace"
@@ -31,22 +27,16 @@ func newGateway(target func() (net.Conn, error)) (*gateway, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &gateway{listener: l, password: rand.Text(), target: target, conns: map[net.Conn]struct{}{}}
+	g := &gateway{listener: l, password: rand.Text(), target: target}
 	go func() {
 		for {
 			c, err := l.Accept()
 			if err != nil {
 				return
 			}
-			g.mu.Lock()
-			g.conns[c] = struct{}{}
-			g.mu.Unlock()
 			go func() {
+				defer c.Close()
 				g.serve(c)
-				c.Close()
-				g.mu.Lock()
-				delete(g.conns, c)
-				g.mu.Unlock()
 			}()
 		}
 	}()
@@ -54,16 +44,6 @@ func newGateway(target func() (net.Conn, error)) (*gateway, error) {
 }
 
 func (g *gateway) port() int { return g.listener.Addr().(*net.TCPAddr).Port }
-
-// reset ends all connections. The browser would otherwise reuse those that
-// lead through the previous network.
-func (g *gateway) reset() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for c := range g.conns {
-		c.Close()
-	}
-}
 
 func (g *gateway) serve(c net.Conn) {
 	c.SetDeadline(time.Now().Add(30 * time.Second))

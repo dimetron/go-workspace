@@ -1,5 +1,8 @@
 # Upgrading the guest kernel on the fly, and suspend / snapshot / resume
 
+> Written before the USB WiFi adapter was removed on 2026-12-30. What it says about the USB proxy,
+> `--usb` and `usbproxy` no longer applies.
+
 Written 2026-12-28. Read-only research. Nothing was run, built or restarted.
 Labels: **[code]** read in source, **[doc]** stated in documentation,
 **[infer]** my reasoning, **[unverified]** could not check.

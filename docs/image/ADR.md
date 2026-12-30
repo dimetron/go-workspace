@@ -4,8 +4,8 @@ Status: accepted, 2026-12-28
 
 ## Context
 
-The guest needs a small Linux userland, the `wifi` binary and the adapter's
-firmware, all in one folder and usable offline.
+The guest needs a small Linux userland and our own program `go-workspace-guest`, all in
+one folder and usable offline.
 
 ## Decisions
 
@@ -14,7 +14,7 @@ firmware, all in one folder and usable offline.
 | Path | Size | Content |
 |---|---|---|
 | `linux/image.tar` | 174 MB | the image, all that is needed to boot |
-| `linux/src/` | 10 MB | pinned downloads and the `wifi` binary |
+| `linux/src/` | 11 MB | the pinned root filesystem and `go-workspace-guest` |
 | `linux/packages.txt` | | the versions of the packages in the image |
 | `linux/cache/` | varies | gvx's unpacked layers, rebuilt when missing |
 
@@ -33,6 +33,10 @@ in gvx and runs `guest/build-image` there, so nobody needs Docker. A build takes
 about 3 minutes, as it has no layer cache. `docker build` with the same file should
 work too, after `task image` has run once; that is not tested.
 
+**GitHub builds it with buildah on the machine itself** (`task image:ci`). Its Macs cannot start a
+guest, because they are virtual machines without a hypervisor of their own. So a Linux runner for arm64
+makes `image.tar`, and the Mac packs the app around it.
+
 **zsh with Oh My Zsh and Starship.** The settings are in `/etc/zsh` and
 `/etc/starship.toml`, because `/root` is a volume and would hide them.
 
@@ -43,7 +47,7 @@ that has a fix. Findings without a fix are only counted.
 updates packages within a release. `packages.txt` records what was installed.
 
 **Pinned downloads.** The Taskfile checks a SHA-256 for the root filesystem,
-the firmware and the firmware licence.
+and the Dockerfile one for each program that is not from a package repository.
 
 ## Consequences
 
@@ -52,7 +56,3 @@ the firmware and the firmware licence.
 - `gcompat` lets most programs run that were built for glibc.
 - The folder is not in git; `task build` recreates it. The first build needs a
   network connection. Booting never does.
-- Realtek's firmware may be redistributed unmodified with its licence, so the
-  licence file is inside the image next to it.
-- When linux-firmware publishes a new version the checksum stops matching, and
-  the pin in `Taskfile.yml` must be updated on purpose.

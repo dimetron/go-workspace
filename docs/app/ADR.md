@@ -6,8 +6,9 @@ Status: accepted, 2026-12-28
 
 One window with everything: separate Linux workspaces, each with projects,
 terminals, browser tabs, containers and a network. It must work without other
-software. App and command line tool were first called go-wifi. Volumes and
-keychain entries still have that name, so that no data is lost.
+software. App and command line tool were first called go-wifi. A
+workspace renames volumes that still have that name when it starts, also those from an old snapshot.
+A version from before 2026-12-30 does not find them after that.
 
 ## Decisions
 
@@ -20,14 +21,14 @@ idea comes from [Agent Substrate](https://github.com/agent-substrate/substrate):
 a named, stateful, sandboxed unit that starts and stops independently of its
 data. Substrate itself runs on Kubernetes and is not used. Unlike there, a
 stopped workspace keeps its files but not its memory: gvx refuses to checkpoint
-a guest that has extensions, and the USB adapter and the network rules are such.
+a guest that has extensions, and the network rules are one.
 
 **Snapshots and duplicates are clones of the volumes.** APFS copies a file in an
 instant and shares the unchanged blocks, so a copy of 300 MB took 4 ms and no space.
 The guest first writes everything to disk (`sync`). A copy of a running workspace
 is like the disk after a power failure. Restoring first takes a snapshot of the
 present state, then swaps both folders in one step. A duplicate has the same
-data, rules and settings, but not the adapter.
+data, rules and settings.
 
 **The Resources screen shows what is really used.** Volumes are measured by the
 blocks that they take on the Mac, and their contents by `du` in the running guest.
@@ -45,10 +46,6 @@ first: people and programs empty that one. The app moves older data at its next
 start. Sockets and what can be made again stay in Caches. Time Machine leaves the
 volumes out, as it would copy whole files of gigabytes after each change. See
 [LAYOUT.md](LAYOUT.md).
-
-**The adapter is optional.** If a workspace wants it and it is not plugged in,
-the workspace starts without it, and the WiFi screen says so. It cannot be added
-to a workspace that is running.
 
 **Projects are clones inside the workspace**, in the volume `/projects`. Nothing
 of the Mac is mounted. Files, changes and diffs are read by programs in the
@@ -86,21 +83,24 @@ worked, and never appear in arguments, logs or browser storage.
 **Browser tabs are native web views laid over the window.** Wails has one web
 view per window, so the app adds its own through AppKit. They share nothing
 with the app's page: no functions of the app, no cookies, nothing on disk. This
-needs macOS 14. A WiFi login page opens in such a tab.
+needs macOS 14.
 
 **Pages load from the guest's network, never from the Mac's.** The tabs use a
 SOCKS proxy on a random port of `127.0.0.1`, with a random password, that leads
-to a proxy in the guest. While WiFi is connected, that one can use only
-`wlan0`, so a page on a stranger's network cannot reach the Mac or its LAN.
-Otherwise it follows the sandbox's network setting. Each
-workspace has its own proxy and cookies. Connections are cut when
-WiFi connects or disconnects, so that none stays on the old network.
+to a proxy in the guest. That one follows the sandbox's network setting and routes. Each
+workspace has its own proxy and cookies.
+
+**No USB WiFi adapter any more** (2026-12-30). The app began as a way to use an adapter that macOS
+has no driver for, with a driver of its own in the guest. The network of the Mac and the iPhone
+are enough, so the driver, the USB proxy, the WiFi screen and the saved passwords are gone, about
+10,000 lines of Go and the firmware in the image. Settings from before still load: what went through WiFi goes
+through the Mac. Passwords that were saved stay in the login keychain as "WiFi in go-workspace"
+until the user deletes them there.
 
 ## Consequences
 
 - The app is signed ad hoc. After a rebuild macOS may ask once whether it may
   use a saved password. Another Mac needs its own build or a real signature.
-- One workspace at a time can have the adapter.
 - Two copies of the app cannot run together: they share the volumes.
 - When a workspace stops, only `/projects`, `/root`, Docker, k3s and the registry are kept.
 - Snapshots and duplicates include `/root`, so also logins that programs keep there.
@@ -122,7 +122,7 @@ Only one app runs at a time, because two would use the same volumes.
 ## Screens show one section at a time
 
 The settings were long pages to scroll. Each screen about a workspace (Containers, Network,
-WiFi, Workspace settings) now has a list of sections on its left, which also says how each one
+Workspace settings) now has a list of sections on its left, which also says how each one
 stands, and shows only one. Within a section, tabs separate what is seldom needed. The title
 bar has a list to change the workspace. In Resources, the three figures at the top are the tabs.
 

@@ -280,7 +280,7 @@ EOF
         grep -qs host-gateway-ip /etc/docker/daemon.json && mac=()
         set -- docker dockerd "${mac[@]}" --add-runtime crun=/usr/bin/crun --default-runtime crun --containerd "$engine" --containerd-namespace "$(docker_namespace)"
         ;;
-      # The node keeps its address when WiFi takes over the default route.
+      # The node keeps its address when the phone takes over the default route.
       # It must not delete images on a full disk: they can be Docker's.
       k3s)
         mount --make-rshared / # pods may ask for mounts that propagate
@@ -511,7 +511,7 @@ case "${1-} ${2-}${3+ }${3-}" in
   "tailscale restore") [ ! -e "$allowed" ] || [ ! -s "$tailnet/tailscaled.state" ] || start_tailscale ;;
   "tailscale allow") touch "$allowed" ;;
   "tailscale forbid") forbid_tailscale ;;
-  "status ") exec wifi addons "$registry_version" ;; # in Go: the app asks every few seconds
+  "status ") exec go-workspace-guest addons "$registry_version" ;; # in Go: the app asks every few seconds
   "packages restore") restore_packages ;;
   "packages save") save_packages ;;
   "halt ") halt ;;

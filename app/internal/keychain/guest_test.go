@@ -2,7 +2,6 @@ package keychain
 
 import (
 	"os"
-	"slices"
 	"testing"
 )
 
@@ -24,13 +23,7 @@ func TestKeychain(t *testing.T) {
 			t.Errorf("got %q %v, want %q", got, err, p)
 		}
 	}
-	if l, err := k.List(); err != nil || !slices.Equal(l, []string{"net ü"}) {
-		t.Errorf("list: %q %v", l, err)
-	}
 	if err := k.Delete("net ü"); err != nil {
 		t.Error(err)
-	}
-	if l, err := k.List(); err != nil || len(l) != 0 {
-		t.Errorf("list after delete: %q %v", l, err)
 	}
 }

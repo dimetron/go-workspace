@@ -273,7 +273,7 @@ const macName = "host.docker.internal"
 
 // knowsMac adds the name of the Mac to a request for a container, unless it
 // says itself what the name means. The DNS server of the guest knows the name,
-// but WiFi, a phone or Tailscale can replace that one.
+// but a phone or Tailscale can replace that one.
 func knowsMac(body []byte) []byte {
 	var all, host map[string]json.RawMessage
 	if json.Unmarshal(body, &all) != nil || all == nil {
