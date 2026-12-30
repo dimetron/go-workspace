@@ -4,7 +4,7 @@
 // The order is the one of the lists.
 export const networks = [
   { id: "cluster", name: "Cluster", about: "Pods and services of k3s in this workspace" },
-  { id: "mac", name: "This computer", about: "The computer that runs the workspace, and the DNS that it offers" },
+  { id: "mac", name: "This computer", short: "Computer", about: "The computer that runs the workspace, and the DNS that it offers" },
   { id: "local", name: "Local network", short: "LAN", about: "The subnets that the computer is connected to" },
   { id: "tailnet", name: "Tailnet", about: "Addresses of Tailscale. What its programs send to reach them counts where it goes." },
   { id: "private", name: "Other private network", short: "Private", about: "Private addresses behind a router or a VPN, such as an intranet or a lab" },

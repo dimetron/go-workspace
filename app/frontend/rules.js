@@ -190,21 +190,20 @@ export function networkRules({ call, on, element, icon, iconButton, several, rea
 
   function momentRow(m) {
     const li = element("tr");
-    const cells = ["", "", "host", "", "", "number", "number"].map((c) => element("td", c));
-    const name = element("span"), net = element("span", "quiet");
-    cells[2].append(name, net);
+    const cells = ["", "", "host", "quiet", "", "", "number", "number"].map((c) => element("td", c));
     li.append(...cells);
     return {
       li,
       update(m) {
         const result = [m.allowed && `${m.allowed} allowed`, m.denied && `${m.denied} denied`].filter(Boolean).join(", ");
-        [clock(m.last, { second: "2-digit" }), appName(m.app), m.host, m.port, result || "Opened earlier", m.received ? amount(m.received) : "", m.sent ? amount(m.sent) : ""]
-          .forEach((text, i) => { const to = i === 2 ? name : cells[i]; if (to.textContent !== text) to.textContent = text; });
+        [clock(m.last, { second: "2-digit" }), appName(m.app), m.host, networkOf(m.network.id).short ?? networkOf(m.network.id).name, m.port, result || "Ongoing", m.received ? amount(m.received) : "", m.sent ? amount(m.sent) : ""]
+          .forEach((text, i) => { if (cells[i].textContent !== text) cells[i].textContent = text; });
         cells[0].title = new Date(m.last).toLocaleString();
         cells[1].title = m.app;
-        net.textContent = ` · ${networkOf(m.network.id).short ?? networkOf(m.network.id).name}`;
-        cells[2].title = `${m.address && m.address !== m.host ? `${m.host}, ${m.address}` : m.host}\n${about(m.network)}`;
-        cells[4].className = m.denied ? "refused" : m.allowed ? "allowed" : "quiet";
+        cells[2].title = m.address && m.address !== m.host ? `${m.host}, ${m.address}` : m.host;
+        cells[3].title = `${about(m.network)}: ${networkOf(m.network.id).about}`;
+        cells[5].title = result ? "" : "Data of a connection that was opened earlier";
+        cells[5].className = m.denied ? "refused" : m.allowed ? "allowed" : "quiet";
       },
     };
   }
