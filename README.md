@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" width="96" alt="">
+
 # go-workspace
 
 Isolated Linux workspaces for coding agents and their projects, as one Mac app. Each has its own
