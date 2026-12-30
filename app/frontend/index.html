@@ -225,6 +225,7 @@
       <nav aria-label="Programs">
         <input data-part="find" type="search" aria-label="Find a program or host" placeholder="Find a program or host" spellcheck="false" autocomplete="off">
         <span class="segments" data-part="filter" role="group" aria-label="Which programs to show"><button type="button" value="all">All</button><button type="button" value="denied">Denied</button><button type="button" value="rules">With rules</button></span>
+        <select data-part="network" aria-label="Which networks to show"></select>
         <div class="line"><span class="text">Without a rule</span>
           <span class="segments" data-part="default" role="group" aria-label="Connections without a rule"><button type="button" value="allow">Allow</button><button type="button" value="deny">Deny</button></span></div>
         <p class="note" data-part="none" hidden>Nothing matches.</p>
@@ -243,7 +244,7 @@
           <div data-part="page-history" role="tabpanel" aria-label="Connections">
             <p class="note" data-part="history-note"></p>
             <table><colgroup><col style="width: 96px"><col style="width: 13%"><col><col style="width: 88px"><col style="width: 104px"><col style="width: 72px"><col style="width: 72px"></colgroup>
-              <thead><tr><th>Time</th><th>Program</th><th>Host</th><th>Port</th><th>Result</th><th class="number">Down</th><th class="number">Up</th></tr></thead><tbody data-part="moments"></tbody></table>
+              <thead><tr><th>Time</th><th>Program</th><th>Host and network</th><th>Port</th><th>Result</th><th class="number">Down</th><th class="number">Up</th></tr></thead><tbody data-part="moments"></tbody></table>
           </div>
           <div data-part="page-rules" role="tabpanel" aria-label="Rules" hidden>
             <form>
@@ -262,6 +263,7 @@
         <dl class="sums"><div><dt>Down</dt><dd data-part="down"></dd></div><div><dt>Up</dt><dd data-part="up"></dd></div></dl>
         <div><h3>Connections</h3><p class="allowed" data-part="allowed" style="margin: 0"></p><p class="refused" data-part="denied" style="margin: 0"></p></div>
         <p class="note" data-part="idle" hidden>Everything without a rule is allowed, and no rule denies anything. So these rules change nothing until you deny what has no rule.</p>
+        <div><h3>Networks</h3><ul data-part="networks"></ul></div>
         <div><h3>Top programs</h3><ul data-part="top-programs"></ul></div>
         <div><h3>Top hosts</h3><ul data-part="top-hosts"></ul></div>
         <div class="buttons"><button type="button" data-part="export">Export rules…</button><button type="button" data-part="clear" title="Clear the connections and the numbers. Rules stay.">Clear</button></div>
