@@ -45,8 +45,8 @@ jobs:
       - run: task image:ci
       - name: Try the programs of the image
         run: |
-          skopeo copy -q oci-archive:linux/image.tar containers-storage:localhost/check:latest
-          podman run --rm --network=none localhost/check:latest sh -euc '
+          image=$(podman pull -q oci-archive:linux/image.tar)
+          podman run --rm --network=none "$image" sh -euc '
             go-workspace-guest help >/dev/null
             zsh -lic "starship prompt" >/dev/null
             claude --version; pi --version; oc version --client; /usr/bin/tailscale version'
