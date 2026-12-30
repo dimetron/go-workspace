@@ -59,6 +59,10 @@ RUN set -e; case $(uname -m) in aarch64) p=linux-arm64 ;; x86_64) p=linux-x64 ;;
   sum=$(curl -fsSL $u/$v/manifest.json | jq -er ".platforms[\"$p\"].checksum"); \
   curl -fsSLo /usr/local/bin/claude --retry 3 $u/$v/$p/claude; \
   echo "$sum  /usr/local/bin/claude" | sha256sum -c -; chmod 755 /usr/local/bin/claude
+# Settings that no one in the workspace overrides: the image brings the updates, and nothing
+# of the account comes in or goes out by itself. The workspace is the sandbox, so Claude
+# Code's own one is off; it cannot start on this kernel.
+COPY --chmod=644 guest/claude/managed-settings.json /etc/claude-code/managed-settings.d/10-go-workspace.json
 # pi, the latest release, with its own install script, which checks the download.
 # `pi upgrade` runs the same script: guest/zsh/zshenv gives it the same folder.
 RUN set -e; curl -fsSLo /tmp/pi.sh --retry 3 https://raw.githubusercontent.com/dimetron/pi-go/main/scripts/install.sh; \

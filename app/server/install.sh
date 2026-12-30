@@ -46,7 +46,7 @@ else
   work=$(mktemp -d "$here/build.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   "$new/go-workspace" run --pull=never --cache-dir "$work/cache" -v "$here/src:/src:ro" -v "$work:/out" -v layers:/var/lib/containers \
-    "$here/base.tar" sh /src/guest/build-image --build-arg "ALPINE=$(cat "$here/ALPINE")" --build-arg "ARCH=$arch" ||
+    "$here/base.tar" sh /src/guest/build-image ||
     fail "the image could not be built"
   mv "$work/image.tar" "$new/linux/image.tar"
 fi

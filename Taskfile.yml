@@ -48,28 +48,27 @@ tasks:
       - go run ./cmd/mkimage -name go-workspace/base:latest -o linux/build/base.tar -base linux/src/alpine-minirootfs-{{.ALPINE}}-aarch64.tar.gz
       - >-
         ./go-workspace run --pull=never --cache-dir linux/build/cache -v "$PWD:/src:ro" -v "$PWD/linux/build:/out" -v layers:/var/lib/containers
-        linux/build/base.tar sh /src/guest/build-image --build-arg ALPINE={{.ALPINE}}
+        linux/build/base.tar sh /src/guest/build-image
       # The image has to start, and to have what a workspace needs.
       - >-
         ./go-workspace run --nftables --net=none --pull=never --cache-dir linux/build/cache linux/build/image.tar
-        sh -euc 'iptables -t nat -L -n >/dev/null; nft list ruleset; go-workspace-guest help >/dev/null; zsh -lic "starship prompt" >/dev/null; claude --version >/dev/null; pi --version >/dev/null; oc version --client >/dev/null; /usr/bin/tailscale version >/dev/null; apk info -v | sort' > linux/packages.txt
+        sh -euc 'iptables -t nat -L -n >/dev/null; nft list ruleset; go-workspace-guest help >/dev/null; zsh -lic "starship prompt" >/dev/null; claude --version >/dev/null; claude doctor 2>&1 | grep -q "Remote Control is disabled by your organization"; pi --version >/dev/null; oc version --client >/dev/null; /usr/bin/tailscale version >/dev/null; apk info -v | sort' > linux/packages.txt
       - chmod 644 linux/build/image.tar
       - mv -f linux/build/image.tar linux/image.tar
       - rm -rf linux/build
 
   image:ci:
     desc: Build linux/image.tar with the buildah of a Linux machine for arm64, for CI without a hypervisor
-    deps: [fetch]
     platforms: [linux/arm64]
     cmds:
       - go build -trimpath -ldflags='-s -w' -o linux/src/go-workspace-guest ./cmd/go-workspace-guest
       # The same as guest/build-image.
-      - buildah build --timestamp 0 -t go-workspace --build-arg ALPINE={{.ALPINE}} .
+      - buildah build --timestamp 0 -t go-workspace .
       - rm -f linux/image.tar
       - buildah push -q go-workspace oci-archive:linux/image.tar:go-workspace/linux:latest
 
   fetch:
-    desc: Download the pinned Alpine root filesystem
+    desc: Download the pinned Alpine root filesystem, in which the image is built
     run: once
     cmds:
       - task: fetch:one
@@ -162,7 +161,6 @@ tasks:
           cp {{.IMAGE}} {{.STAGE}}/linux/image.tar
           rm -r {{.STAGE}}/src
         else
-          echo {{.ALPINE}} > {{.STAGE}}/ALPINE
           GOOS=linux GOARCH={{.GOARCH}} go build -trimpath -ldflags='-s -w' -o {{.STAGE}}/src/linux/src/go-workspace-guest ./cmd/go-workspace-guest
           cp -R Dockerfile .dockerignore apk.list guest {{.STAGE}}/src/
           cp linux/src/alpine-minirootfs-{{.ALPINE}}-{{.MACHINE}}.tar.gz {{.STAGE}}/src/linux/src/
@@ -254,7 +252,7 @@ tasks:
     cmd: go run ./cmd/screenshots app/frontend docs/images
 
   audit:
-    desc: Check the base image's signature, and scan the guest image and our code for known vulnerabilities (needs grype)
+    desc: Check the signature of the build's root filesystem, and scan the guest image and our code for known vulnerabilities (needs grype)
     deps: [image]
     cmds:
       - task: audit:signature

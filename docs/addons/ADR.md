@@ -8,7 +8,7 @@ Both are useful in the guest, but they are large and not always wanted.
 
 ## Decisions
 
-**Installed on demand** with Alpine's packages, by `/usr/local/bin/addon` in
+**Installed on demand** with Wolfi's packages, and k3s from its own release, by `/usr/local/bin/addon` in
 the guest. The app only calls it, and it works in a terminal too.
 
 **The state is read in Go, by `go-workspace-guest addons`** (`internal/addons`), and the script
