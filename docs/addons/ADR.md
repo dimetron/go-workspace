@@ -43,7 +43,19 @@ for the browser, straight to the address of the service or pod. This needs no
 `kubectl port-forward` process, and one failed connection does not end the
 others. If the address does not answer, the app asks the cluster for it again
 and keeps trying for about 8 seconds, so a forward survives a restarted pod.
-Forwards end with k3s, the workspace or the app, and are not saved.
+Forwards end with k3s, the workspace or the app, unless they are kept.
+
+**A kept forward belongs to the settings of the workspace.** It opens as soon as the
+workspace runs, before the cluster does, and always with the same number. While
+another program has that port, the app says so and tries again every 5 seconds. A resource in the
+cluster was the other choice. It would end with a reset of the cluster, and whoever can change the
+cluster could open ports of the Mac.
+
+**A forward has the same address in a browser tab.** A tab uses the network of the workspace,
+where the port does not exist. So connections of the tabs to `localhost`, and to any name under it, are
+looked at first: those to the port of a forward go where it leads, all others to the workspace.
+A name such as `shop.localhost` does not choose the target, only the port does. An ingress
+behind the port can tell names apart.
 
 **It never takes a port that is in use.** macOS lets a program listen on
 `127.0.0.1` although another one has the same port on all addresses. The app

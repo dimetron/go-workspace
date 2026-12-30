@@ -42,6 +42,8 @@ type Workspace struct {
 	SSHConfig bool `json:"sshConfig"`
 	// Shares are the folders of the Mac that it can use.
 	Shares []guest.Share `json:"shares,omitempty"`
+	// Forwards open with it. The slice is replaced and never changed.
+	Forwards []guest.KeptForward `json:"forwards,omitempty"`
 }
 
 // Access says what may be used: Docker and k3s by programs of this computer, and
@@ -267,6 +269,7 @@ func (w *Workspaces) Guest(id string) (*guest.Guest, error) {
 			},
 			TrafficChanged: func() { w.Emit("traffic", State{Workspace: id}) },
 			Shares:         func() []guest.Share { return w.shares(id) },
+			Kept:           func() []guest.KeptForward { return w.kept(id) },
 			Access:         func(service string) bool { return w.allows(id, service) },
 			Need: func(ctx context.Context, sources []string, project string) error {
 				return w.need(ctx, id, sources, project)
@@ -663,13 +666,60 @@ func (w *Workspaces) Forward(ctx context.Context, id string, target guest.Port, 
 	return g.Forward(ctx, target, local)
 }
 
-// StopForward closes such a port.
+// StopForward closes such a port, for good if it was kept.
 func (w *Workspaces) StopForward(id string, local int) error {
 	g, err := w.Guest(id)
-	if err == nil {
-		g.StopForward(local)
+	if err != nil {
+		return err
 	}
-	return err
+	if err := w.KeepForward(id, local, false); err != nil {
+		return err
+	}
+	g.StopForward(local)
+	return nil
+}
+
+// KeepForward decides whether an open port opens again with the workspace. It
+// then has the same number, or none while another program uses that.
+func (w *Workspaces) KeepForward(id string, local int, on bool) error {
+	g, err := w.Guest(id)
+	if err != nil {
+		return err
+	}
+	forwards := g.Forwards()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	i := w.index(id)
+	if i < 0 {
+		return ErrNoWorkspace
+	}
+	before := w.list[i].Forwards
+	after := slices.DeleteFunc(slices.Clone(before), func(k guest.KeptForward) bool { return k.Local == local })
+	if on {
+		n := slices.IndexFunc(forwards, func(f guest.Forward) bool { return f.Local == local })
+		if n < 0 {
+			return fmt.Errorf("port %d is not forwarded", local)
+		}
+		after = append(after, guest.KeptForward{Port: forwards[n].Port, Local: local})
+	}
+	if slices.Equal(before, after) {
+		return nil
+	}
+	w.list[i].Forwards = after
+	if err := w.save(); err != nil {
+		w.list[i].Forwards = before
+		return err
+	}
+	return nil
+}
+
+func (w *Workspaces) kept(id string) []guest.KeptForward {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if i := w.index(id); i >= 0 {
+		return w.list[i].Forwards
+	}
+	return nil
 }
 
 // Terminal connects c to a new shell. Its first frame says where.

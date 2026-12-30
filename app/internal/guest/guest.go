@@ -55,6 +55,7 @@ type Config struct {
 
 	Changed        func(Status)
 	TrafficChanged func()
+	Kept           func() []KeptForward                                              // the forwards to open with the guest
 	Shares         func() []Share                                                    // the folders of the Mac to mount
 	Access         func(service string) bool                                         // whether the user allows it; nil allows all
 	Need           func(ctx context.Context, sources []string, project string) error // shares what a container needs
@@ -127,7 +128,9 @@ type Process struct {
 	serving    served
 
 	proxyOp   sync.Mutex
-	proxyRuns bool                      // with proxyOp
+	proxyRuns bool // with proxyOp
+	routing   sync.Once
+	routeErr  error                     // with routing
 	runProxy  func() (*exec.Cmd, error) // starts what listens on browserSocket; nil if something already does
 }
 
@@ -143,7 +146,7 @@ func (p *Process) dockerSocket() string { return filepath.Join(p.dir, "docker.so
 func (p *Process) browserSocket() string { return filepath.Join(p.dir, "browser.sock") }
 
 // dialBrowser connects to the proxy that follows the guest's routes. Browser
-// tabs and port forwards use it; it starts with the first of them.
+// tabs (see route.go) and port forwards use it; it starts with the first of them.
 func (p *Process) dialBrowser() (net.Conn, error) {
 	if err := p.needProxy(); err != nil {
 		return nil, err
@@ -177,7 +180,7 @@ func (g *Guest) BrowserProxy() (net.Conn, error) {
 	if p == nil {
 		return nil, errors.New("the guest is not running")
 	}
-	return p.dialBrowser()
+	return g.dialRoute(p)
 }
 
 const (
@@ -429,6 +432,7 @@ func (g *Guest) start(s Settings) error {
 			log.Printf("workspace %s: running, helper pid %d, log %s", g.ID, p.Pid, p.log.Where())
 			g.set(Status{State: "running"}, p)
 			g.syncRouter()
+			go g.keepForwards(p)
 			return nil
 		}
 		select {

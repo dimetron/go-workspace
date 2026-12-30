@@ -172,7 +172,7 @@ func (g *Guest) AddOns(ctx context.Context) (AddOns, error) {
 		a.Access[s] = g.Allows(s)
 	}
 	if s := a.State("k3s").State; s == "stopped" || s == "absent" {
-		g.forwards.stopAll() // somebody stopped it in a terminal
+		g.stopForwards() // somebody stopped it in a terminal
 	}
 	return a, nil
 }
@@ -193,7 +193,7 @@ func (g *Guest) RunAddOn(ctx context.Context, name, action string, version ...st
 	ctx, cancel := context.WithTimeout(ctx, addonTimeout)
 	defer cancel()
 	if name == "k3s" && action != "start" {
-		g.forwards.stopAll()
+		g.stopForwards()
 	}
 	if _, err := g.Addon(ctx, append([]string{name, action}, version...)...); err != nil {
 		return err
