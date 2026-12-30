@@ -47,8 +47,9 @@ RUN curl -fsSLo /etc/apk/keys/claude-code.rsa.pub https://downloads.claude.ai/ke
 RUN echo https://downloads.claude.ai/claude-code/apk/stable >> /etc/apk/repositories && apk add --no-cache claude-code
 # pi, the latest release, with its own install script, which checks the download.
 # `pi upgrade` runs the same script: guest/zsh/zshenv gives it the same folder.
-RUN curl -fsSLo /tmp/pi.sh https://raw.githubusercontent.com/dimetron/pi-go/main/scripts/install.sh && \
-  INSTALL_DIR=/usr/local/bin sh /tmp/pi.sh && rm /tmp/pi.sh
+RUN set -e; curl -fsSLo /tmp/pi.sh --retry 3 https://raw.githubusercontent.com/dimetron/pi-go/main/scripts/install.sh; \
+  n=0; until INSTALL_DIR=/usr/local/bin sh /tmp/pi.sh; do n=$((n+1)); [ $n -lt 4 ] || exit 1; sleep $((n*10)); done; \
+  rm /tmp/pi.sh
 
 # zsh with Oh My Zsh and Starship
 COPY guest/zsh/zshenv guest/zsh/zshrc guest/zsh/light.zsh guest/zsh/highlighting.zsh /etc/zsh/
