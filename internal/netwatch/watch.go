@@ -10,8 +10,9 @@ import (
 
 // Record sums up what one program did with one host since the last report.
 type Record struct {
-	App      string    `json:"app"`  // the path of the program, or empty if unknown
-	Host     string    `json:"host"` // a name, or an address without a known name
+	App      string    `json:"app"`              // the path of the program, or empty if unknown
+	SHA256   string    `json:"sha256,omitempty"` // of the program's file, or empty if unknown
+	Host     string    `json:"host"`             // a name, or an address without a known name
 	Address  string    `json:"address,omitempty"`
 	Protocol string    `json:"protocol"`        // tcp or udp
 	Via      string    `json:"via,omitempty"`   // the way out, if not the Mac's own network: phone
@@ -22,15 +23,17 @@ type Record struct {
 	Sent     int64     `json:"sent"`
 	Received int64     `json:"received"`
 	Last     time.Time `json:"last"`
+	// Processes are the latest that did this, without those that are not known.
+	Processes []Process `json:"processes,omitempty"`
 }
 
 // Key identifies what a record is about.
 type Key struct {
-	App, Host, Protocol, Via string
-	Port                     uint16
+	App, SHA256, Host, Protocol, Via string
+	Port                             uint16
 }
 
-func (r Record) Key() Key { return Key{r.App, r.Host, r.Protocol, r.Via, r.Port} }
+func (r Record) Key() Key { return Key{r.App, r.SHA256, r.Host, r.Protocol, r.Via, r.Port} }
 
 // Add adds a later record about the same thing.
 func (r *Record) Add(o Record) {
@@ -47,6 +50,13 @@ func (r *Record) Add(o Record) {
 	if o.Last.After(r.Last) {
 		r.Last = o.Last
 	}
+	for _, p := range o.Processes {
+		r.Processes = slices.DeleteFunc(r.Processes, p.Same)
+		if len(r.Processes) >= maxProcesses {
+			r.Processes = slices.Delete(r.Processes, 0, 1)
+		}
+		r.Processes = append(r.Processes, p)
+	}
 }
 
 // Limits, because the guest decides how many hosts and names there are.
@@ -54,6 +64,7 @@ const (
 	maxAddresses = 20000
 	maxNames     = 8 // for one address
 	maxPending   = 2000
+	maxProcesses = 8 // in one record
 )
 
 // Watcher applies a policy to connections and records them.
@@ -64,9 +75,16 @@ type Watcher struct {
 	servers []netip.Addr
 	phone   Phone
 	names   map[netip.Addr][]string // the latest name comes last
-	pending map[Key]*Record
+	pending map[pendingKey]*Record
 	flows   map[*Flow]struct{}
 	fakes   int
+}
+
+// pendingKey keeps processes apart, because the hash of a program's file is not
+// known yet when a connection is recorded.
+type pendingKey struct {
+	Key
+	by *Process
 }
 
 // placeholders are addresses that lead nowhere (RFC 2544).
@@ -74,7 +92,7 @@ var placeholders = netip.MustParsePrefix("198.18.0.0/15")
 
 // New returns a watcher that allows everything until it gets a policy.
 func New() *Watcher {
-	return &Watcher{names: map[netip.Addr][]string{}, pending: map[Key]*Record{}, flows: map[*Flow]struct{}{}}
+	return &Watcher{names: map[netip.Addr][]string{}, pending: map[pendingKey]*Record{}, flows: map[*Flow]struct{}{}}
 }
 
 // Configure replaces the configuration, which must be normalized, and ends the
@@ -116,7 +134,7 @@ func (w *Watcher) Seen(via, local, protocol string, dst netip.AddrPort, sent, re
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	f := &Flow{protocol: protocol, dst: dst, via: via, local: local}
-	w.add(f.record(w, Record{Allowed: 1, Sent: int64(sent), Received: int64(received)}))
+	w.add(f.by, f.record(w, Record{Allowed: 1, Sent: int64(sent), Received: int64(received)}))
 }
 
 // HasAppRules reports whether decisions depend on the program.
@@ -196,11 +214,11 @@ func (w *Watcher) MayConnect(dst netip.Addr) bool {
 
 // Refused records a connection that MayConnect did not permit. via names the way
 // out, and is empty for the Mac's own network.
-func (w *Watcher) Refused(via, app, protocol string, dst netip.AddrPort) {
+func (w *Watcher) Refused(via string, by *Process, protocol string, dst netip.AddrPort) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	f := &Flow{app: app, protocol: protocol, dst: dst, via: via}
-	w.add(f.record(w, Record{Denied: 1}))
+	f := &Flow{by: by, protocol: protocol, dst: dst, via: via}
+	w.add(f.by, f.record(w, Record{Denied: 1}))
 }
 
 // namesOf returns the known names of an address, or one empty name.
@@ -213,25 +231,26 @@ func (w *Watcher) namesOf(a netip.Addr) []string {
 
 // Flow is one connection.
 type Flow struct {
-	w             *Watcher
-	app, protocol string
-	dst           netip.AddrPort
-	name          string // from the connection itself, once it is known
-	via, local    string // the way out, and the Mac's address on it
-	counted       bool
-	denied        bool
-	end           context.CancelFunc
+	w          *Watcher
+	by         *Process // nil if unknown
+	protocol   string
+	dst        netip.AddrPort
+	name       string // from the connection itself, once it is known
+	via, local string // the way out, and the Mac's address on it
+	counted    bool
+	denied     bool
+	end        context.CancelFunc
 }
 
 // Open starts to follow a connection. It returns nil if the policy denies it.
 // end is called if a later policy does. via names the way out, and is empty for
 // the Mac's own network. local is the address of the Mac's socket.
-func (w *Watcher) Open(via, local, app, protocol string, dst netip.AddrPort, end context.CancelFunc) *Flow {
+func (w *Watcher) Open(via, local string, by *Process, protocol string, dst netip.AddrPort, end context.CancelFunc) *Flow {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	f := &Flow{w: w, app: app, protocol: protocol, dst: dst, end: end, via: via, local: local}
+	f := &Flow{w: w, by: by, protocol: protocol, dst: dst, end: end, via: via, local: local}
 	if !w.allowed(f) {
-		w.add(f.record(w, Record{Denied: 1}))
+		w.add(f.by, f.record(w, Record{Denied: 1}))
 		return nil
 	}
 	w.flows[f] = struct{}{}
@@ -242,10 +261,10 @@ func (w *Watcher) Open(via, local, app, protocol string, dst netip.AddrPort, end
 // connection names its host, one permitted name of the address is enough.
 func (w *Watcher) allowed(f *Flow) bool {
 	if f.name != "" {
-		return w.policy.Allows(f.app, f.name, f.dst.Addr())
+		return w.policy.Allows(f.by.app(), f.name, f.dst.Addr())
 	}
 	for _, n := range w.namesOf(f.dst.Addr()) {
-		if w.policy.Allows(f.app, n, f.dst.Addr()) {
+		if w.policy.Allows(f.by.app(), n, f.dst.Addr()) {
 			return true
 		}
 	}
@@ -258,7 +277,7 @@ func (f *Flow) deny() {
 		return
 	}
 	f.denied, f.counted = true, true
-	f.w.add(f.record(f.w, Record{Denied: 1}))
+	f.w.add(f.by, f.record(f.w, Record{Denied: 1}))
 	delete(f.w.flows, f)
 	if f.end != nil {
 		f.end()
@@ -286,7 +305,7 @@ func (f *Flow) Identify(name string) bool {
 func (f *Flow) count() {
 	if !f.counted {
 		f.counted = true
-		f.w.add(f.record(f.w, Record{Allowed: 1}))
+		f.w.add(f.by, f.record(f.w, Record{Allowed: 1}))
 	}
 }
 
@@ -296,7 +315,7 @@ func (f *Flow) Transferred(sent, received int) {
 	defer f.w.mu.Unlock()
 	if !f.denied {
 		f.count()
-		f.w.add(f.record(f.w, Record{Sent: int64(sent), Received: int64(received)}))
+		f.w.add(f.by, f.record(f.w, Record{Sent: int64(sent), Received: int64(received)}))
 	}
 }
 
@@ -312,7 +331,7 @@ func (f *Flow) Close() {
 
 func (f *Flow) record(w *Watcher, r Record) Record {
 	names := w.namesOf(f.dst.Addr())
-	r.App, r.Protocol, r.Port, r.Address = f.app, f.protocol, f.dst.Port(), f.dst.Addr().Unmap().String()
+	r.App, r.Protocol, r.Port, r.Address = f.by.app(), f.protocol, f.dst.Port(), f.dst.Addr().Unmap().String()
 	r.Via, r.Local = f.via, f.local
 	if r.Host = f.name; r.Host == "" {
 		r.Host = names[len(names)-1]
@@ -323,23 +342,42 @@ func (f *Flow) record(w *Watcher, r Record) Record {
 	return r
 }
 
-func (w *Watcher) add(r Record) {
+func (w *Watcher) add(by *Process, r Record) {
 	r.Last = time.Now()
-	if old := w.pending[r.Key()]; old != nil {
+	key := pendingKey{r.Key(), by}
+	if old := w.pending[key]; old != nil {
 		old.Add(r)
 	} else if len(w.pending) < maxPending {
-		w.pending[r.Key()] = &r
+		w.pending[key] = &r
 	}
 }
 
-// Take returns what happened since the last call.
+// Take returns what happened since the last call. What a process did stays back
+// until its details are known, for which whoever finds processes sets a limit.
 func (w *Watcher) Take() []Record {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	out := make([]Record, 0, len(w.pending))
-	for _, r := range w.pending {
+	merged := map[Key]*Record{}
+	for key, r := range w.pending {
+		if !key.by.complete() {
+			continue
+		}
+		delete(w.pending, key)
+		if key.by != nil {
+			r.SHA256 = key.by.File.SHA256
+			if key.by.PID != 0 {
+				r.Processes = []Process{*key.by}
+			}
+		}
+		if old := merged[r.Key()]; old != nil {
+			old.Add(*r)
+		} else {
+			merged[r.Key()] = r
+		}
+	}
+	out := make([]Record, 0, len(merged))
+	for _, r := range merged {
 		out = append(out, *r)
 	}
-	clear(w.pending)
 	return out
 }

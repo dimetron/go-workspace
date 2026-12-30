@@ -2,6 +2,7 @@ package natwatch
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"net"
@@ -28,7 +29,7 @@ func TestLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tool, socket := filepath.Join(root, "go-workspace"), filepath.Join(t.TempDir(), "s")
+	tool, socket := cmp.Or(os.Getenv("GO_WORKSPACE_TOOL"), filepath.Join(root, "go-workspace")), filepath.Join(t.TempDir(), "s")
 	policies, send, _ := os.Pipe()
 	receive, reports, _ := os.Pipe()
 	set := func(p netwatch.Policy) {
@@ -115,6 +116,40 @@ func TestLive(t *testing.T) {
 	has(curlPath, "example.com", false)
 	expect("wget, open", wget+"http://example.org", true)
 	has("wget", "example.org", false)
+
+	// What is told about a process must be about the file that it runs.
+	evidence := func(app, host string) netwatch.Process {
+		t.Helper()
+		has(app, host, false)
+		mu.Lock()
+		defer mu.Unlock()
+		for k, r := range seen {
+			if strings.HasSuffix(k.App, app) && k.Host == host && len(r.Processes) > 0 {
+				return r.Processes[len(r.Processes)-1]
+			}
+		}
+		t.Errorf("no process of %s to %s", app, host)
+		return netwatch.Process{}
+	}
+	sum := func(file string) string { out, _ := sh("sha256sum " + file); return strings.Fields(out + " -")[0] }
+	p := evidence(curlPath, "example.com")
+	if want := sum(curlPath); p.File.SHA256 != want || p.File.Problem != "" || p.File.Size == 0 || p.PID == 0 || p.UID != 0 ||
+		time.Since(p.Started).Abs() > time.Minute || !strings.HasSuffix(p.Command, "/dev/null https://example.com") {
+		t.Errorf("curl is %s, but: %+v", want, p)
+	}
+	expect("a copy with other content that is gone", "cp "+curlPath+" /tmp/copy; echo more >>/tmp/copy; sha256sum /tmp/copy >/tmp/sum; "+
+		"su nobody -s /bin/sh -c '/tmp/copy -sS -m 10 -o /dev/null -H \"Authorization: Bearer s3cret\" https://www.example.org & sleep .05; wait'", true)
+	want, _ := sh("cut -d' ' -f1 /tmp/sum")
+	if p = evidence("/tmp/copy", "www.example.org"); p.File.SHA256 != want || p.UID != 65534 || len(p.Parents) == 0 || strings.Contains(p.Command, "s3cret") {
+		t.Errorf("the copy is %s, but: %+v", want, p)
+	}
+	expect("replaced while it runs", `cp `+curlPath+` /tmp/swap; sha256sum /tmp/swap >/tmp/sum
+		(sleep 1; printf 'GET / HTTP/1.0\r\nHost: example.net\r\n\r\n'; sleep 1) | /tmp/swap -sS -m 10 -o /dev/null telnet://example.net:80 &
+		sleep .3; rm /tmp/swap; echo other >/tmp/swap; wait $!`, true)
+	want, _ = sh("cut -d' ' -f1 /tmp/sum")
+	if p = evidence("/tmp/swap", "example.net"); p.File.SHA256 != want {
+		t.Errorf("swap was %s, but: %+v", want, p)
+	}
 
 	// Finding a connection's program must not trip over programs that exit.
 	server := httptest.NewServer(http.NotFoundHandler())

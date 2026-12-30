@@ -66,6 +66,25 @@ func (w *Workspaces) TrafficHistory(id string) ([]guest.Moment, error) {
 	return g.History(), nil
 }
 
+// ProgramDetails tells which files and processes a program of the list was.
+func (w *Workspaces) ProgramDetails(id, app string) (guest.ProgramDetails, error) {
+	g, err := w.Guest(id)
+	if err != nil {
+		return guest.ProgramDetails{}, err
+	}
+	return g.Details(app), nil
+}
+
+// TrafficEvents returns the history for a SIEM, one JSON object a line. name is
+// that of the workspace.
+func (w *Workspaces) TrafficEvents(id, name string) (string, error) {
+	g, err := w.Guest(id)
+	if err != nil {
+		return "", err
+	}
+	return g.Events(name)
+}
+
 // ClearTraffic empties the list and the history. Rules stay.
 func (w *Workspaces) ClearTraffic(id string) error {
 	g, err := w.Guest(id)

@@ -25,6 +25,8 @@ var shots = [][2]string{
 	{"ports", "view=addons&sheet=Kubernetes&part=Ports"},
 	{"network", "view=network&sheet=Interfaces"},
 	{"rules", "view=netrules"},
+	{"evidence", "view=netrules&pick=3&page=program"},
+	{"domain", "view=netrules&pick=4&host=controlplane&domain=allow&page=rules"},
 	{"resources", "view=resources&tab=sum-disk"},
 }
 

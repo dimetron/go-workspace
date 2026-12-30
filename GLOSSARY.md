@@ -110,6 +110,15 @@ _Avoid_: firewall
 The list of which program talked to which host, how much, and what was denied.
 _Avoid_: log, connections
 
+**Evidence**:
+What is known about the process behind a connection: its file with the hash, its user, parents, container and command
+line. It is for people to look at, and no rule depends on it.
+_Avoid_: signature (Linux programs have none), attestation
+
+**Origin**:
+What comparing a program's file with the image tells: the same, the same under another name, changed, or not from there.
+_Avoid_: trusted, verified
+
 **Way out**:
 The network that a connection leaves through: the Mac's own, or the iPhone's.
 _Avoid_: uplink, egress
