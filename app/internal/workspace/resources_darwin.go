@@ -96,15 +96,16 @@ func eachRegion(pid int32, f func(*regionInfo)) bool {
 	}
 }
 
+// largeMappings is where macOS puts mappings of 1 GB. The virtual Macs of GitHub
+// put them lower, and there all memory counts as the rest.
+const largeMappings = 0x70_0000_0000
+
 // pagesOf splits the pages of a process into those of Linux programs and the
 // rest. gvx maps the memory of the programs in pieces of 1 GB, which macOS puts
 // above largeMappings, and so can the Go heap be. heap is an address in the
 // latter; 0 leaves everything in rest.
 func pagesOf(pid int32, heap uint64) (linux, rest pageUse, ok bool) {
-	const (
-		largeMappings = 0x70_0000_0000
-		heapReach     = 64 << 30 // more than a heap takes
-	)
+	const heapReach = 64 << 30 // more than a heap takes
 	page := int64(os.Getpagesize())
 	ok = eachRegion(pid, func(r *regionInfo) {
 		use := pageUse{int64(r.dirtied) * page, int64(r.swapped) * page}

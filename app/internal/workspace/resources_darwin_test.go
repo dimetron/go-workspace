@@ -52,6 +52,9 @@ func TestPagesOf(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Munmap(b)
+	if at := uintptr(unsafe.Pointer(&b[0])); at < largeMappings {
+		t.Skipf("this Mac puts a large mapping at %#x, below %#x", at, uint64(largeMappings))
+	}
 	for i := 0; i < used; i += 4096 {
 		b[i] = 1
 	}

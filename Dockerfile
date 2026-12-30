@@ -41,8 +41,9 @@ RUN case $(uname -m) in \
 # Coding agents. A newer one that you install yourself lands in /root/.local/bin, which
 # comes first and is kept with the workspace.
 # Claude Code, from Anthropic's signed repository: https://code.claude.com/docs/en/setup
-ADD --checksum=sha256:395759c1f7449ef4cdef305a42e820f3c766d6090d142634ebdb049f113168b6 --chmod=644 \
-  https://downloads.claude.ai/keys/claude-code.rsa.pub /etc/apk/keys/
+RUN curl -fsSLo /etc/apk/keys/claude-code.rsa.pub https://downloads.claude.ai/keys/claude-code.rsa.pub && \
+  echo "395759c1f7449ef4cdef305a42e820f3c766d6090d142634ebdb049f113168b6  /etc/apk/keys/claude-code.rsa.pub" | sha256sum -c - && \
+  chmod 644 /etc/apk/keys/claude-code.rsa.pub
 RUN echo https://downloads.claude.ai/claude-code/apk/stable >> /etc/apk/repositories && apk add --no-cache claude-code
 # pi, the latest release, with its own install script, which checks the download.
 # `pi upgrade` runs the same script: guest/zsh/zshenv gives it the same folder.
