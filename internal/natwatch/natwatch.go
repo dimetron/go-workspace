@@ -114,9 +114,7 @@ func Attach(cfg *gvx.Config, configs io.Reader, reports io.Writer, closed uint16
 	cfg.ExtraLinks = append(cfg.ExtraLinks, nic)
 	cfg.LookupHost = h.lookUp
 	cfg.TCPEgressFilter, cfg.TCPEgressReset = h.tcp, true
-	// This does not tell the source, so that the program of a socket that is not
-	// connected stays unknown.
-	cfg.UDPEgressFilter = func(dst netip.AddrPort) bool { return h.datagram(netip.AddrPort{}, dst) }
+	cfg.UDPEgressFlowFilter = h.datagram
 	cfg.StreamInterceptor = h.relay
 	return nil
 }

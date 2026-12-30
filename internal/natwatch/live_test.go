@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -159,6 +160,40 @@ func TestLive(t *testing.T) {
 		for i in $(seq 12); do (while [ ! -e /tmp/done ]; do for j in 1 2 3 4 5 6 7 8; do sleep 0 & done; wait; done) & done
 		seq 300 | xargs -P 8 -I{} curl -sS -m 10 -o /dev/null http://10.0.2.2:`+port+`; r=$?
 		touch /tmp/done; wait; exit $r`, true)
+
+	// A UDP socket that is not connected, as Tailscale has: here, and behind the
+	// NAT of a network namespace, as in a pod.
+	socat, _ := sh("readlink -f $(command -v socat)")
+	udp := func(what, before, prefix string, rules []netwatch.Rule, arrives bool) {
+		t.Helper()
+		c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		port := c.LocalAddr().(*net.UDPAddr).Port
+		set(netwatch.Policy{Rules: rules})
+		expect(what, before+fmt.Sprintf("(for i in 1 2 3; do echo hello; sleep 1; done) | %s socat -t1 - UDP4-DATAGRAM:10.0.2.2:%d", prefix, port), true)
+		c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		if _, _, err := c.ReadFrom(make([]byte, 16)); (err == nil) != arrives {
+			t.Errorf("%s: arrived %v, want %v", what, err == nil, arrives)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for k, r := range seen {
+			if k.Protocol == "udp" && int(k.Port) == port && (k.App != socat || (r.Denied > 0) == arrives) {
+				t.Errorf("%s: %+v", what, r)
+			}
+		}
+	}
+	pod := `ip netns add pod; ip link add v0 type veth peer name v1 netns pod; ip addr add 10.42.0.1/24 dev v0; ip link set v0 up
+		ip -n pod addr add 10.42.0.2/24 dev v1; ip -n pod link set v1 up; ip -n pod route add default via 10.42.0.1
+		sysctl -qw net.ipv4.ip_forward=1; iptables -t nat -A POSTROUTING -s 10.42.0.0/24 ! -o v0 -j MASQUERADE; `
+	udp("unconnected UDP", "", "", nil, true)
+	udp("unconnected UDP in a pod", pod, "ip netns exec pod", nil, true)
+	udp("denied unconnected UDP", "", "", []netwatch.Rule{{App: socat}}, false)
+	udp("denied unconnected UDP in a pod", "", "ip netns exec pod", []netwatch.Rule{{App: socat}}, false)
+	set(netwatch.Policy{})
 
 	expect("fixed name", `[ "$(getent ahostsv4 fixed.test | awk '{print $1; exit}')" = 1.1.1.1 ]`, true)
 	set(netwatch.Policy{Rules: []netwatch.Rule{{Host: "example.com"}}})

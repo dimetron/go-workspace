@@ -40,7 +40,8 @@ paths. Known gaps:
   dropped until its program is known. Programs send it again.
 - A change of rules does not end UDP flows that are already running, and their
   bytes are not counted on the Mac's path.
-- UDP that is sent without connecting the socket shows as "Unknown program".
+- UDP that is sent without connecting the socket is told by its port. It shows as "Unknown program" if programs in several
+  network namespaces use the same port, or if a NAT in the guest changes it.
 - There is no world map as in Little Snitch: it would need a location service
   that learns every address.
 
