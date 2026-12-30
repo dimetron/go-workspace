@@ -150,6 +150,13 @@ Substrate also asks every node for `net.ipv4.conf.all.proxy_arp=1`. k3s starts w
 a cluster needs no step of its own. Its `proxy_ndp`, the same for IPv6, does not exist in gvx;
 the cluster has IPv4 only.
 
+Substrate's `atelet` downloads and unpacks the image of each agent once, into `/var/lib/ate`,
+which is in the volume of k3s. It deletes all of them when the boot ID of the node has changed,
+because a crash can leave its files incomplete. Each start of a workspace has a new boot ID, so
+every agent had to download its image again. Therefore `addon halt` notes that all files are on
+the disk, and at the next start `addon` gives atelet's cache the new ID. After a crash, or when
+a snapshot of a running workspace is restored, there is no such note, and atelet starts anew.
+
 ## Who may use Docker and k3s
 
 A new workspace lets nobody outside use its Docker and k3s, and does not run Tailscale (`Access`
@@ -279,6 +286,7 @@ swap, everything stalls.
 | Docker's images, containers, volumes | yes | no | yes |
 | k3s's cluster and persistent volumes | yes | no | yes |
 | Images shared by both | yes | with the second of the two | yes |
+| Images that Substrate has unpacked for its agents | yes, not after a crash | no | if taken while stopped |
 | Registry | yes | only with its own Remove | yes |
 | `/projects` and the home folder `/root` | yes | yes | yes |
 | Programs from `apk add` | installed again at the next start | | the list of them |
