@@ -42,10 +42,16 @@ type hooks struct {
 	network  string // which addresses a name lookup asks for: ip, or ip4
 
 	mu  sync.Mutex
-	udp map[netip.AddrPort]*udpOwner
+	udp map[udpFlow]*udpOwner
 }
 
-// udpOwner is the program that sends to an address, once it is found.
+// udpFlow is a port in the guest, or 0 if it is not known, and where it sends to.
+type udpFlow struct {
+	from uint16
+	to   netip.AddrPort
+}
+
+// udpOwner is the program behind a flow, once it is found.
 type udpOwner struct {
 	app  string
 	done bool
@@ -96,7 +102,7 @@ func Attach(cfg *gvx.Config, configs io.Reader, reports io.Writer, closed uint16
 
 	// This file cannot be read any more once gvx has locked the process down.
 	servers := nameservers()
-	h := &hooks{watch: watch, owners: &owners{watch: watch}, resolver: newResolver(watch, servers), closed: closed, network: "ip", udp: map[netip.AddrPort]*udpOwner{}}
+	h := &hooks{watch: watch, owners: &owners{watch: watch}, resolver: newResolver(watch, servers), closed: closed, network: "ip", udp: map[udpFlow]*udpOwner{}}
 	cfg.Extensions = append(cfg.Extensions, h.owners)
 	if cfg.NetworkMode == gvx.NetModeNone {
 		return nil
@@ -108,7 +114,9 @@ func Attach(cfg *gvx.Config, configs io.Reader, reports io.Writer, closed uint16
 	cfg.ExtraLinks = append(cfg.ExtraLinks, nic)
 	cfg.LookupHost = h.lookUp
 	cfg.TCPEgressFilter, cfg.TCPEgressReset = h.tcp, true
-	cfg.UDPEgressFilter = h.datagram
+	// This does not tell the source, so that the program of a socket that is not
+	// connected stays unknown.
+	cfg.UDPEgressFilter = func(dst netip.AddrPort) bool { return h.datagram(netip.AddrPort{}, dst) }
 	cfg.StreamInterceptor = h.relay
 	return nil
 }
@@ -182,10 +190,11 @@ func (h *hooks) tcp(dst netip.AddrPort) bool {
 
 // datagram decides about a UDP flow. gvx asks once for a flow that is allowed
 // and for each datagram of a denied one.
-func (h *hooks) datagram(dst netip.AddrPort) bool {
+func (h *hooks) datagram(src, dst netip.AddrPort) bool {
+	flow := udpFlow{src.Port(), dst}
 	may, appRules := h.watch.MayConnect(dst.Addr()), h.watch.HasAppRules()
 	h.mu.Lock()
-	o := h.udp[dst]
+	o := h.udp[flow]
 	if o == nil || o.done && time.Since(o.at) > ownerTimeout {
 		for k, old := range h.udp {
 			if old.done && time.Since(old.at) > ownerTimeout {
@@ -193,9 +202,9 @@ func (h *hooks) datagram(dst netip.AddrPort) bool {
 			}
 		}
 		o = &udpOwner{}
-		h.udp[dst] = o
+		h.udp[flow] = o
 		go func() {
-			app := h.owners.find("udp", 0, dst)
+			app := h.owners.find("udp", flow.from, dst)
 			h.mu.Lock()
 			o.app, o.done, o.at = app, true, time.Now()
 			h.mu.Unlock()

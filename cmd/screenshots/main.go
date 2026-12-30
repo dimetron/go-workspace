@@ -23,6 +23,7 @@ var shots = [][2]string{
 	{"projects", "view=projects"},
 	{"containers", "view=addons"},
 	{"network", "view=network&sheet=Interfaces"},
+	{"rules", "view=netrules"},
 	{"resources", "view=resources&tab=sum-disk"},
 }
 

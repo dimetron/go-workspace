@@ -43,7 +43,7 @@ var peerMethods = map[string][]string{
 		"List", "Create", "Delete", "Start", "Stop", "Pause", "Resume", "Status", "SetAutoStart", "SetAccess",
 		"AddOns", "AddOn", "Container", "DeleteImage", "Ports", "Forward", "StopForward",
 		"DockerConfig", "SetDockerConfig", "RestoreDockerConfig", "K3sVersions", "SetK3sVersion",
-		"Interfaces", "Resolve", "SetNet", "Traffic", "ClearTraffic", "MacInterfaces", "PhoneState",
+		"Interfaces", "Resolve", "SetNet", "Traffic", "TrafficHistory", "ClearTraffic", "MacInterfaces", "PhoneState",
 		"Identity", "SetIdentity", "Shares", "Unshare",
 		"Snapshots", "SnapshotSpace", "TakeSnapshot", "RestoreSnapshot", "DeleteSnapshot", "Duplicate",
 	},

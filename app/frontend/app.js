@@ -5,6 +5,7 @@ import { quickOpen, source, tree } from "./files.js";
 import { openMenu } from "./menu.js";
 import { projects } from "./projects.js";
 import { resources } from "./resources.js";
+import { networkRules } from "./rules.js";
 import { board, browser, call, hostOf, mac, on, project, proxies, remotes, setup } from "./services.js";
 import { sheets, tabs as tabbed } from "./sheets.js";
 import { init, Terminal, FitAddon } from "./vendor/ghostty-web.js";
@@ -160,6 +161,7 @@ function selectWorkspace(w, name = w.project) {
     refreshAddons();
     fillNetwork();
     if (!$("network").hidden) refreshNetwork();
+    if (shown === "netrules") rulesScreen.show();
     if (!$("sandbox").hidden) { resourceScreen.workspace(); refreshIdentity(); refreshShares(); }
   }
   if (elsewhere) resourceScreen.measureSnapshots();
@@ -614,8 +616,8 @@ sure($("delete").querySelector("button"), "Delete everything in it?", () => dele
 
 // --- screens ---
 
-const titles = { projects: "Projects", network: "Network", addons: "Containers", resources: "Resources", sandbox: "Workspace settings", computers: "Remote servers" };
-const scoped = ["network", "addons", "sandbox"]; // about the selected workspace
+const titles = { projects: "Projects", network: "Network", netrules: "Network rules", addons: "Containers", resources: "Resources", sandbox: "Workspace settings", computers: "Remote servers" };
+const scoped = ["network", "netrules", "addons", "sandbox"]; // about the selected workspace
 let shown = "desk";
 
 function view(name) {
@@ -635,6 +637,7 @@ function view(name) {
   else active?.hide?.();
   if (name === "addons") refreshAddons();
   if (name === "network") { fillNetwork(); refreshNetwork(); }
+  if (name === "netrules") rulesScreen.show();
   if (name === "projects") projectScreen.show();
   if (name === "resources") resourceScreen.show();
   if (name === "computers") computerScreen.show();
@@ -1562,13 +1565,16 @@ async function saveNet(w, change) {
   refreshTraffic();
 }
 
+// changeRule sets the rule for a program and a host, or removes it if allow is null.
+const changeRule = (w, app, host, allow) => saveNet(w, (net) => {
+  net.policy.rules = net.policy.rules.filter((r) => r.app !== app || r.host !== host);
+  if (allow !== null) net.policy.rules.push({ app, host, allow });
+});
+const changeDefault = (w, deny) => saveNet(w, (net) => { net.policy.deny = deny; });
+
 async function setRule(app, host, allow) {
-  const same = (r) => r.app === app && r.host === host;
   try {
-    await saveNet(now, (net) => {
-      net.policy.rules = net.policy.rules.filter((r) => !same(r));
-      if (allow !== null) net.policy.rules.push({ app, host, allow });
-    });
+    await changeRule(now, app, host, allow);
     tellRule("");
     return true;
   } catch (error) {
@@ -1587,7 +1593,7 @@ function tellRule(text, bad = true) {
 // verdictSwitch has a side for deny and one for allow. The lit side is what
 // happens; it has a colour if a rule says so. Pressing that side again removes
 // the rule.
-function verdictSwitch(app, host) {
+function verdictSwitch(app, host, set = setRule) {
   const box = element("span", "verdict");
   const what = [appName(app), host].filter(Boolean).join(" to ");
   box.setAttribute("role", "group");
@@ -1596,7 +1602,7 @@ function verdictSwitch(app, host) {
   const side = (allow) => {
     const b = iconButton(allow ? "check" : "close", "");
     b.className = allow ? "allow" : "deny";
-    b.onclick = () => setRule(app, host, state.rule && state.allow === allow ? null : allow);
+    b.onclick = () => set(app, host, state.rule && state.allow === allow ? null : allow);
     return b;
   };
   const sides = [side(false), side(true)];
@@ -1733,7 +1739,7 @@ async function refreshTraffic() {
 }
 
 for (const b of $("policy").children) {
-  b.onclick = () => saveNet(now, (net) => { net.policy.deny = b.value === "deny"; }).catch((error) => tellRule(sentence(reason(error))));
+  b.onclick = () => changeDefault(now, b.value === "deny").catch((error) => tellRule(sentence(reason(error))));
 }
 // The file is saved on this Mac, also for a workspace of another one.
 async function exportRules() {
@@ -1758,20 +1764,22 @@ $("new-rule").onclick = () => {
   $("new-rule").setAttribute("aria-expanded", !$("rule").hidden);
   if (!$("rule").hidden) $("rule").elements.app.focus();
 };
+// keepRules gets the rules of w in the form that the app keeps them in.
+async function keepRules(w) {
+  const saved = (await on(w.host, "List")).find((x) => x.id === w.id.slice(w.host ? w.host.length + 1 : 0));
+  w.net.policy.rules = saved.net.policy.rules ?? [];
+}
 $("rule").onsubmit = async (event) => {
   event.preventDefault();
   const { app, host } = $("rule").elements;
   if (!await setRule(app.value.trim(), host.value.trim().toLowerCase(), event.submitter?.value !== "deny")) return;
-  // The rule is now in the form that the app keeps it in.
-  const w = now;
-  const saved = (await on(w.host, "List")).find((x) => x.id === w.id.slice(w.host ? w.host.length + 1 : 0));
-  w.net.policy.rules = saved.net.policy.rules ?? [];
+  await keepRules(now);
   app.value = host.value = "";
   $("new-rule").click();
   drawRules();
 };
 setInterval(refreshTraffic, 5000); // also lets the marks of activity fade
-Events.On("traffic", ({ data }) => { if (data.workspace === now?.id) refreshTraffic(); });
+Events.On("traffic", ({ data }) => { if (data.workspace === now?.id) { refreshTraffic(); rulesScreen.changed(); } });
 
 // --- network: interfaces, names, routes ---
 
@@ -2154,7 +2162,7 @@ for (const [name, { title, icon: symbol, list }] of Object.entries(addonTexts)) 
 }
 
 // The sections of the screens about one workspace.
-const sheet = Object.fromEntries(scoped.map((name) => [name, sheets($(name), { element, icon })]));
+const sheet = Object.fromEntries(scoped.filter((name) => $(name).matches(".sheets")).map((name) => [name, sheets($(name), { element, icon })]));
 const ways = tabbed(pathsForm, { element });
 
 // --- the configuration of Docker ---
@@ -2597,6 +2605,12 @@ const projectScreen = projects({
       if (command || !tabs.some(here)) openShell(command);
     },
   },
+});
+const rulesScreen = networkRules({
+  call, on, element, icon, iconButton, several, appName, amount, verdictSwitch, changeRule, changeDefault, keepRules, sync,
+  reason: (error) => sentence(reason(error)),
+  current: () => now,
+  isShown: () => shown === "netrules",
 });
 $("from-project").onclick = () => { closeCreate(); projectScreen.create(); };
 
