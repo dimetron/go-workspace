@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -207,6 +209,59 @@ func TestLiveForward(t *testing.T) {
 	}
 	if toService, err = w.Forward(ctx, id, service, 0); err != nil {
 		t.Fatal(err)
+	}
+
+	// A kept one opens again with the workspace, and answers when the cluster does.
+	shell("kubectl apply -f - 2>&1 <<'E'" + testCluster + "E")
+	ready()
+	if err := w.KeepForward(id, toService.Local, true); err != nil {
+		t.Fatal(err)
+	}
+	w.StopAll()
+	if err := w.SetAutoStart(id, "k3s", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Start(id, guest.Settings{Network: "open"}); err != nil {
+		t.Fatal(err)
+	}
+	began = time.Now()
+	for err = get(toService.Local); err != nil && time.Since(began) < 3*time.Minute; err = get(toService.Local) {
+		time.Sleep(time.Second)
+	}
+	t.Logf("the kept forward answers %v after the start: %v", time.Since(began).Round(time.Second), err)
+	if err != nil {
+		t.Error("the kept forward does not answer:", err)
+	}
+	g, err := w.Guest(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(_ context.Context, _, to string) (net.Conn, error) {
+		c, err := g.BrowserProxy()
+		if err != nil {
+			return nil, err
+		}
+		host, port, _ := net.SplitHostPort(to)
+		n, _ := strconv.Atoi(port)
+		c.Write(append(append([]byte{5, 1, 0, 5, 1, 0, 3, byte(len(host))}, host...), byte(n>>8), byte(n)))
+		answer := make([]byte, 12)
+		if _, err := io.ReadFull(c, answer); err != nil || answer[3] != 0 {
+			return nil, fmt.Errorf("answer %v, %v", answer, err)
+		}
+		return c, nil
+	}}}
+	shell("mkdir -p /tmp/w; echo inside > /tmp/w/index.html; busybox-extras httpd -p 127.0.0.1:18077 -h /tmp/w || python3 -m http.server -b 127.0.0.1 -d /tmp/w 18077 >/dev/null 2>&1 & sleep 2")
+	for address, size := range map[string]int{fmt.Sprintf("http://shop.localhost:%d/", toService.Local): 300000, "http://shop.localhost:18077/": len("inside\n")} {
+		r, err := tab.Get(address)
+		if err != nil {
+			t.Errorf("%s in a browser tab: %v", address, err)
+			continue
+		}
+		b, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		if len(b) != size {
+			t.Errorf("%s in a browser tab: %s, %d bytes", address, r.Status, len(b))
+		}
 	}
 	w.StopAll()
 	for range 20 {

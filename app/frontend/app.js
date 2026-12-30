@@ -2483,7 +2483,9 @@ async function changePort(w, method, ...args) {
 
 function forwardRow(f) {
   const w = now;
-  const address = `127.0.0.1:${f.local}`;
+  // Any name under localhost is this computer, and pages of two workspaces do not share cookies.
+  const name = w.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 63).replace(/-$/, "") || "workspace";
+  const address = `${name}.localhost:${f.local}`;
   const url = f.scheme ? `${f.scheme}://${address}` : address;
   const open = element("button", "", "Open");
   open.setAttribute("aria-label", `Open ${url} in a browser tab`);
@@ -2498,8 +2500,15 @@ function forwardRow(f) {
   const stop = element("button", "", "Stop");
   stop.setAttribute("aria-label", `Stop forwarding ${address}`);
   stop.onclick = () => { stop.disabled = true; changePort(w, "StopForward", f.local); };
-  const li = item(address, "", "", [open, copy, stop]);
-  return { li, detail: li.querySelector("small") };
+  const keep = element("label", "keep");
+  const box = element("input", "switch");
+  box.type = "checkbox";
+  box.setAttribute("aria-label", `Open ${address} with the workspace`);
+  box.onchange = () => changePort(w, "KeepForward", f.local, box.checked);
+  keep.title = "Open this port with the workspace, always with this number";
+  keep.append(element("span", "", "Keep"), box);
+  const li = item(address, "", "", [keep, open, copy, stop]);
+  return { li, box, detail: li.querySelector("small") };
 }
 
 function targetRow({ heading, target }) {
@@ -2509,7 +2518,7 @@ function targetRow({ heading, target }) {
   local.inputMode = "numeric";
   local.maxLength = 5;
   local.placeholder = target.port;
-  local.title = "Port on this Mac. If empty, the same port, or a free one if that is in use.";
+  local.title = "Port on this Mac. One that you enter is kept: it opens with the workspace. If empty, the same port, or a free one if that is in use.";
   local.setAttribute("aria-label", `Port on this Mac for ${target.name}, port ${target.port}`);
   const go = element("button", "", "Forward");
   go.setAttribute("aria-label", `Forward ${target.name}, port ${target.port}`);
@@ -2522,7 +2531,7 @@ function targetRow({ heading, target }) {
       return;
     }
     go.disabled = true;
-    if (await changePort(w, "Forward", target, Number(text))) local.value = "";
+    if (await changePort(w, "Forward", target, Number(text)) && (!text || await changePort(w, "KeepForward", Number(text), true))) local.value = "";
     go.disabled = false;
   };
   local.onkeydown = (event) => { if (event.key === "Enter" && !go.disabled) go.click(); };
@@ -2536,12 +2545,13 @@ function drawPorts() {
   if (addons?.k3s?.state !== "running") return;
   const note = portsBox.querySelector(".note");
   note.textContent = problem || (!ports ? "Looking for services and pods…"
-    : ports.ports.length ? `Only programs on ${macOf()} can use a forwarded port.` : "No service or running pod has a TCP port yet.");
+    : ports.ports.length ? `Only programs on ${macOf()} and the browser tabs of this workspace can use a forwarded port.` : "No service or running pod has a TCP port yet.");
   note.classList.toggle("bad", Boolean(problem));
   const target = (p) => `${id} ${p.kind} ${p.namespace} ${p.name} ${p.port} ${p.label ?? ""}`;
   sync(portsBox.querySelector(".forwards"), forwardRows, ports?.forwards ?? [], (f) => `${f.local} ${target(f)}`, forwardRow, (row, f) => {
     row.detail.textContent = f.problem || `${sentence(f.kind)} ${f.namespace}/${f.name}, port ${f.port}`;
     row.li.classList.toggle("failing", Boolean(f.problem));
+    row.box.checked = Boolean(f.kept);
     row.detail.parentElement.title = row.detail.textContent;
   });
   const rows = [];

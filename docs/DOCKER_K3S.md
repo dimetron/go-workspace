@@ -115,7 +115,12 @@ a volume of their own and survive removing Docker, k3s or both.
   `127.0.0.1:…`. So all programs on the Mac can use them, **other machines in your network** too, and
   other workspaces that may reach the Mac. On Windows and on a Linux server they open on `127.0.0.1` only.
 - NodePort and LoadBalancer services do not open on the Mac. Use **Forward** in
-  the Containers screen.
+  the Containers screen. If you enter a port there, it is kept: it opens with the workspace.
+  `http://shop.localhost:8080` then works in the browsers of the Mac and in the browser tabs of the
+  workspace. In its terminals it does not.
+- For an ingress with a name for each app, forward its port once: `web.localhost:30080` and
+  `login.localhost:30080` both lead there. Use the port that the apps have in their own addresses, or a
+  login may lead to the wrong one.
 
 The host name of a workspace is its ID and `.sandbox`, such as `shop.sandbox`. The node of its
 cluster is called `gvx` in all workspaces: volumes belong to a node by its name, so a new name

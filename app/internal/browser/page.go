@@ -29,7 +29,7 @@ func webAddress(s string) (string, error) {
 			host = h
 		}
 		scheme := "https://"
-		if _, err := netip.ParseAddr(host); err == nil || !strings.Contains(host, ".") {
+		if _, err := netip.ParseAddr(host); err == nil || !strings.Contains(host, ".") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
 			scheme = "http://" // routers and test servers
 		}
 		s = scheme + s

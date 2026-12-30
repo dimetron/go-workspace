@@ -64,6 +64,7 @@ func TestWebAddress(t *testing.T) {
 		"192.168.1.1":         "http://192.168.1.1",
 		"192.168.1.1:8080/x":  "http://192.168.1.1:8080/x",
 		"localhost:3000":      "http://localhost:3000",
+		"shop.localhost:8080": "http://shop.localhost:8080",
 		"http://example.com":  "http://example.com",
 		"file:///etc/passwd":  "",
 		"javascript:alert(1)": "",

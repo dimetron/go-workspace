@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go-workspace/internal/control"
 )
 
 // Port is a TCP port of a service or pod in the k3s cluster of a workspace.
@@ -32,6 +34,7 @@ type Port struct {
 type Forward struct {
 	Port
 	Local   int    `json:"local"`             // on 127.0.0.1
+	Kept    bool   `json:"kept"`              // it opens with the workspace
 	Problem string `json:"problem,omitempty"` // why the last connection failed
 }
 
@@ -77,8 +80,11 @@ type forward struct {
 
 // forwards are those of one guest.
 type forwards struct {
-	mu   sync.Mutex
-	open []*forward
+	opening sync.Mutex // held while kept ones are opened or one is stopped
+
+	mu      sync.Mutex
+	open    []*forward
+	waiting map[int]string // why a kept one is not open, by its port on this Mac
 }
 
 // kubeObject has the parts of services and pods that matter here.
@@ -126,7 +132,7 @@ func (g *Guest) Ports(ctx context.Context) (Ports, error) {
 		return Ports{}, err
 	}
 	ports, err := parsePorts(out)
-	return Ports{ports, g.forwards.list()}, err
+	return Ports{ports, g.Forwards()}, err
 }
 
 func parsePorts(b []byte) ([]Port, error) {
@@ -207,15 +213,20 @@ func (g *Guest) Forward(ctx context.Context, target Port, local int) (Forward, e
 		return Forward{}, err
 	}
 	f.Local = f.listener.Addr().(*net.TCPAddr).Port
+	g.open(f)
+	return f.Forward, nil
+}
+
+// open lets f take connections until it is stopped or its guest ends.
+func (g *Guest) open(f *forward) {
 	g.forwards.mu.Lock()
 	g.forwards.open = append(g.forwards.open, f)
 	g.forwards.mu.Unlock()
 	go f.serve()
 	go func() { // the port goes away with the guest
-		<-p.done
+		<-f.proc.done
 		g.forwards.stop(func(o *forward) bool { return o == f })
 	}()
-	return f.Forward, nil
 }
 
 // listenLocal opens a port on 127.0.0.1 unless a program uses it. macOS would
@@ -240,6 +251,8 @@ func listenLocal(port int) (net.Listener, error) {
 
 // StopForward closes a port and its connections.
 func (g *Guest) StopForward(local int) {
+	g.forwards.opening.Lock()
+	defer g.forwards.opening.Unlock()
 	g.forwards.stop(func(f *forward) bool { return f.Local == local })
 }
 
@@ -260,6 +273,16 @@ func (fs *forwards) stop(which func(*forward) bool) {
 }
 
 func (fs *forwards) stopAll() { fs.stop(func(*forward) bool { return true }) }
+
+// at returns the open forward with a port of this Mac, or nil.
+func (fs *forwards) at(local int) *forward {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if i := slices.IndexFunc(fs.open, func(f *forward) bool { return f.Local == local }); i >= 0 {
+		return fs.open[i]
+	}
+	return nil
+}
 
 func (fs *forwards) list() []Forward {
 	fs.mu.Lock()
@@ -293,27 +316,46 @@ func (f *forward) serve() {
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
-		f.mu.Lock()
-		if f.closed {
-			c.Close()
-		} else {
-			f.conns[c] = struct{}{}
-		}
-		f.mu.Unlock()
-		go func() {
-			f.carry(c)
-			c.Close()
-			f.mu.Lock()
-			delete(f.conns, c)
-			f.mu.Unlock()
-		}()
+		go f.carry(c, c, func(error) {})
 	}
 }
 
-// carry connects one client. A pod that restarted has another address, so if
+// carry connects the client c, whose data comes from in, and closes it at the
+// end. It calls answer when it knows whether the target can be reached.
+func (f *forward) carry(c net.Conn, in io.Reader, answer func(error)) {
+	defer c.Close()
+	f.mu.Lock()
+	closed := f.closed
+	if !closed {
+		f.conns[c] = struct{}{}
+	}
+	f.mu.Unlock()
+	if closed {
+		return
+	}
+	defer func() {
+		f.mu.Lock()
+		delete(f.conns, c)
+		f.mu.Unlock()
+	}()
+	to, err := f.connect()
+	answer(err)
+	if err != nil {
+		return
+	}
+	defer to.Close()
+	go func() {
+		io.Copy(to, in)
+		to.CloseWrite()
+	}()
+	io.Copy(c, to)
+	control.CloseWrite(c)
+}
+
+// connect opens a connection to the target. A pod that restarted has another address, so if
 // the known one does not answer, it asks for the address again. A service has
 // no pod for a moment then, so it also tries for a while.
-func (f *forward) carry(c net.Conn) {
+func (f *forward) connect() (*net.UnixConn, error) {
 	began := time.Now()
 	to, err := f.reach()
 	for err != nil {
@@ -332,16 +374,7 @@ func (f *forward) carry(c net.Conn) {
 		f.Problem = err.Error()
 	}
 	f.mu.Unlock()
-	if err != nil {
-		return
-	}
-	defer to.Close()
-	go func() {
-		io.Copy(to, c)
-		to.CloseWrite()
-	}()
-	io.Copy(c, to)
-	c.(*net.TCPConn).CloseWrite()
+	return to, err
 }
 
 // resolve asks the cluster for the current address of the target, unless
