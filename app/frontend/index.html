@@ -234,12 +234,13 @@
       <section aria-label="Connections and rules">
         <div class="title"><h2 data-part="title"></h2><span class="note" data-part="path"></span></div>
         <p class="note" data-part="note" role="status" hidden></p>
+        <ul class="domains" data-part="domains" aria-label="Rules for the whole domain" hidden></ul>
         <figure>
           <figcaption><span>Connections in the last hour</span><span class="key">Allowed</span><span class="key no">Denied</span><span data-part="top"></span></figcaption>
           <div data-part="bars" role="img" aria-label="Connections in each minute of the last hour. The list below has the numbers."></div>
           <div class="axis"><span data-part="from"></span><span>now</span></div>
         </figure>
-        <div class="tabs" data-part="pages" role="tablist" aria-label="About the selection"><button type="button" role="tab" value="history">Connections</button><button type="button" role="tab" value="rules">Rules</button></div>
+        <div class="tabs" data-part="pages" role="tablist" aria-label="About the selection"><button type="button" role="tab" value="history">Connections</button><button type="button" role="tab" value="rules">Rules</button><button type="button" role="tab" value="program">Files and processes</button></div>
         <div data-part="scroll">
           <div data-part="page-history" role="tabpanel" aria-label="Connections">
             <p class="note" data-part="history-note"></p>
@@ -257,6 +258,12 @@
             <table><colgroup><col style="width: 24%"><col><col style="width: 64px"><col style="width: 190px"><col style="width: 38px"></colgroup>
               <thead><tr><th>Program</th><th>Host</th><th>Rule</th><th></th><th></th></tr></thead><tbody data-part="rules"></tbody></table>
           </div>
+          <div data-part="page-program" role="tabpanel" aria-label="Files and processes" hidden>
+            <p class="note" data-part="program-note" role="status"></p>
+            <ul class="evidence" data-part="files"></ul>
+            <table><colgroup><col style="width: 96px"><col style="width: 64px"><col style="width: 52px"><col><col style="width: 24%"></colgroup>
+              <thead><tr><th>Started</th><th>Process</th><th>User</th><th>Command</th><th>Started by</th></tr></thead><tbody data-part="processes"></tbody></table>
+          </div>
         </div>
       </section>
       <aside aria-label="Summary">
@@ -266,7 +273,7 @@
         <div><h3>Networks</h3><ul data-part="networks"></ul></div>
         <div><h3>Top programs</h3><ul data-part="top-programs"></ul></div>
         <div><h3>Top hosts</h3><ul data-part="top-hosts"></ul></div>
-        <div class="buttons"><button type="button" data-part="export">Export rules…</button><button type="button" data-part="clear" title="Clear the connections and the numbers. Rules stay.">Clear</button></div>
+        <div class="buttons"><button type="button" data-part="export">Export rules…</button><button type="button" data-part="export-events" title="Save the connections with the files and processes behind them, as JSON lines in the Elastic Common Schema">Export connections…</button><button type="button" data-part="clear" title="Clear the connections and the numbers. Rules stay.">Clear</button></div>
       </aside>
     </div>
 

@@ -45,11 +45,17 @@ const answers = {
     program("/usr/bin/git", [host("github.com", ["tcp 443"], 2 * MB, 48 * MB)]),
     program("/usr/bin/node", [host("registry.npmjs.org", ["tcp 443"], 1 * MB, 212 * MB, true, true), host("telemetry.example.com", ["tcp 443"], 0, 0, false, true)]),
     program("/usr/local/go/bin/go", [host("proxy.golang.org", ["tcp 443"], 1 * MB, 96 * MB), host("sum.golang.org", ["tcp 443"], .2 * MB, 3 * MB)]),
+    program("/usr/sbin/tailscaled", [host("controlplane.tailscale.com", ["tcp 443"], .1 * MB, .4 * MB), host("derp1.tailscale.com", ["tcp 443"], .1 * MB, .1 * MB)]),
     program("", [host("203.0.113.20", ["udp 3478"], .1 * MB, .1 * MB), host("198.51.100.7", ["udp 3478"], .1 * MB, .1 * MB), host("192.168.1.40", ["udp 41641"], 1 * MB, 3 * MB), host("10.20.0.7", ["udp 41641"], .3 * MB, .5 * MB), host("10.43.0.10", ["udp 53"], .1 * MB, .1 * MB)]),
   ] },
   "Workspaces.TrafficHistory": [[3300, "git", "github.com", 3], [2900, "node", "registry.npmjs.org", 14], [2880, "node", "telemetry.example.com", -2], [2820, "node", "registry.npmjs.org", 9], [2100, "go", "proxy.golang.org", 11], [2090, "go", "sum.golang.org", 4],
     [1500, "node", "telemetry.example.com", -3], [1440, "node", "registry.npmjs.org", 6], [900, "git", "github.com", 2], [840, "git", "github.com", 0], [420, "go", "proxy.golang.org", 5], [300, "node", "telemetry.example.com", -2], [130, "node", "registry.npmjs.org", 8], [40, "git", "github.com", 1], [35, "", "192.168.1.40", 1, "udp 41641"], [30, "", "203.0.113.20", 1, "udp 3478"], [20, "", "10.20.0.7", 1, "udp 41641"],
   ].map(([at, app, host, n, port = "tcp 443"]) => ({ app: app === "go" ? "/usr/local/go/bin/go" : app && `/usr/bin/${app}`, host, address: "", port, allowed: Math.max(n, 0), denied: Math.max(-n, 0), sent: n < 0 ? 0 : (n + 1) * 20000, received: n < 0 ? 0 : (n + 1) * 3 * MB, last: ago(at) })),
+  "Workspaces.ProgramDetails": { app: "/usr/bin/node", comparing: false, files: [
+    { sha256: "3b1f0c5e7a9d2846b0c7e1f3a5d8926470be1c3d5f7a9b8c6d4e2f10a3b5c7d9", size: 61 * MB, modified: ago(5400), first: ago(1500), last: ago(130), container: false, origin: "changed" },
+    { sha256: "c07a4e92d1b86f35e0a9c4d7b2f81635ca9e07d4b3f1628a5c0e9d7b4f2a6183", size: 58 * MB, modified: "1970-01-01T00:00:00Z", first: ago(2900), last: ago(2820), container: false, origin: "image" },
+  ], processes: [[412, 130, 1000, "node /usr/bin/npm install", "registry.npmjs.org"], [398, 300, 1000, "node server.js --token [hidden]", "telemetry.example.com"], [371, 1440, 1000, "node /usr/bin/npm ci", "registry.npmjs.org"], [215, 2880, 0, "node /usr/bin/npm install -g pnpm", "registry.npmjs.org"]]
+    .map(([pid, at, uid, command, host]) => ({ app: "/usr/bin/node", pid, started: ago(at + 3), uid, command, hosts: [host], last: ago(at), parents: [{ pid: 40, app: "/bin/bash" }, { pid: 12, app: "/usr/local/bin/pi" }], file: { sha256: "" } })) },
   "Workspaces.AddOns": {
     docker: { state: "running", version: "29.1.3", shared: true, containers: [container("shop-web", "shop:dev", "127.0.0.1:8080->80/tcp"), container("shop-db", "postgres:18", "127.0.0.1:5432->5432/tcp"), container("shop-cache", "valkey:9", "6379/tcp")] },
     k3s: { state: "running", version: "v1.36.1+k3s1", nodes: [{ name: "shop.sandbox", version: "v1.36.1+k3s1" }], pods: [pod("default", "shop-6d5f7c9b8-x2kq4"), pod("default", "payments-7c9d4f5b6-m8wzn"), pod("kube-system", "coredns-5688667fd4-7rjqd")] },
@@ -128,6 +134,8 @@ setTimeout(() => {
   if (q.get("tab")) at(`#${q.get("tab")}`).click();
   if (q.get("view") === "projects") [...document.querySelectorAll("#projects button")].find((b) => b.textContent.startsWith("shop"))?.click();
   if (q.get("view") === "netrules") document.querySelectorAll("#netrules .program .pick")[q.get("pick") ?? 0]?.click();
+  if (q.get("host")) [...document.querySelectorAll("#netrules .program li .pick")].find((b) => b.textContent.startsWith(q.get("host")))?.click();
+  if (q.get("domain")) at("#netrules .domains .allow").click();
   if (q.get("page")) at(`#netrules [value=${q.get("page")}][role=tab]`).click();
   if (q.get("view") === "desk") at("#show-traffic").click();
 }, 4000);

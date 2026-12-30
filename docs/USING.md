@@ -82,12 +82,26 @@ made-up projects and figures.
   Right-click the rules to export them to a JSON file.
 - **Network rules** (the shield) is a screen for the same: all programs with a switch for each host, a history of their
   connections minute by minute, all rules, and a summary. The history is kept while the app runs, up to 3000 entries.
+  Pick a host, such as `controlplane.tailscale.com`, to allow or deny its whole domain (`*.tailscale.com`), for that program
+  or for any. You can also type `*.tailscale.com` under Rules. It includes `tailscale.com` itself. A rule for a longer name still wins.
   In a cluster with a service mesh such as Istio, the program is the proxy of the mesh (`ztunnel`), not the one in the pod.
   Hosts are sorted by **network**: the cluster, this computer, the local network (the subnets that the Mac is connected to now),
   the tailnet, other private networks such as an intranet or a lab, and the internet. Pick one to see only that. It goes by the
   address, so what Tailscale sends to reach another device counts as local or internet, and not as tailnet.
 
   ![The network rules of a workspace: its programs, their connections in the last hour, and a summary](images/rules.png)
+
+  ![A rule for a whole domain](images/domain.png)
+
+- **Files and processes**, in the same screen, tells what was behind the connections of a program: the SHA-256 of the file
+  that ran, whether it is the one of the app's image, and each process with its user, its command line and what started it.
+  More than one hash means that the file at this path changed, or that containers have their own. A warning is no proof of
+  something bad: an update of a package also replaces the file of the image.
+  **Export connections…** saves all this as JSON lines with the field names of the
+  [Elastic Common Schema](https://www.elastic.co/guide/en/ecs/current/index.html), for a SIEM. Known kinds of secrets in command
+  lines are hidden, but others can remain, so treat the file as confidential. The details are kept while the app runs.
+
+  ![The files and processes of a program](images/evidence.png)
 
 - **Network:** interfaces, routes, which addresses go through the Mac or the iPhone, DNS
   servers and names with a fixed address.
