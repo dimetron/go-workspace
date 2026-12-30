@@ -45,6 +45,9 @@ const answers = {
     program("/usr/bin/node", [host("registry.npmjs.org", ["tcp 443"], 1 * MB, 212 * MB, true, true), host("telemetry.example.com", ["tcp 443"], 0, 0, false, true)]),
     program("/usr/local/go/bin/go", [host("proxy.golang.org", ["tcp 443"], 1 * MB, 96 * MB), host("sum.golang.org", ["tcp 443"], .2 * MB, 3 * MB)]),
   ] },
+  "Workspaces.TrafficHistory": [[3300, "git", "github.com", 3], [2900, "node", "registry.npmjs.org", 14], [2880, "node", "telemetry.example.com", -2], [2820, "node", "registry.npmjs.org", 9], [2100, "go", "proxy.golang.org", 11], [2090, "go", "sum.golang.org", 4],
+    [1500, "node", "telemetry.example.com", -3], [1440, "node", "registry.npmjs.org", 6], [900, "git", "github.com", 2], [840, "git", "github.com", 0], [420, "go", "proxy.golang.org", 5], [300, "node", "telemetry.example.com", -2], [130, "node", "registry.npmjs.org", 8], [40, "git", "github.com", 1],
+  ].map(([at, app, host, n]) => ({ app: app === "go" ? "/usr/local/go/bin/go" : `/usr/bin/${app}`, host, address: "", port: "tcp 443", allowed: Math.max(n, 0), denied: Math.max(-n, 0), sent: n < 0 ? 0 : (n + 1) * 20000, received: n < 0 ? 0 : (n + 1) * 3 * MB, last: ago(at) })),
   "Workspaces.AddOns": {
     docker: { state: "running", version: "29.1.3", shared: true, containers: [container("shop-web", "shop:dev", "127.0.0.1:8080->80/tcp"), container("shop-db", "postgres:18", "127.0.0.1:5432->5432/tcp"), container("shop-cache", "valkey:9", "6379/tcp")] },
     k3s: { state: "running", version: "v1.36.1+k3s1", nodes: [{ name: "shop.sandbox", version: "v1.36.1+k3s1" }], pods: [pod("default", "shop-6d5f7c9b8-x2kq4"), pod("default", "payments-7c9d4f5b6-m8wzn"), pod("kube-system", "coredns-5688667fd4-7rjqd")] },
@@ -118,6 +121,8 @@ setTimeout(() => {
   if (q.get("sheet")) [...document.querySelectorAll(".sections button")].find((b) => b.offsetParent && b.textContent.startsWith(q.get("sheet")))?.click();
   if (q.get("tab")) at(`#${q.get("tab")}`).click();
   if (q.get("view") === "projects") [...document.querySelectorAll("#projects button")].find((b) => b.textContent.startsWith("shop"))?.click();
+  if (q.get("view") === "netrules") document.querySelectorAll("#netrules .program .pick")[q.get("pick") ?? 0]?.click();
+  if (q.get("page")) at(`#netrules [value=${q.get("page")}][role=tab]`).click();
   if (q.get("view") === "desk") at("#show-traffic").click();
 }, 4000);
 setTimeout(() => { if (q.get("view") === "desk") document.querySelectorAll("#programs .pick").forEach((b) => b.click()); }, 5000);

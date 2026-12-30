@@ -57,7 +57,16 @@ func (w *Workspaces) Traffic(id string) (guest.Traffic, error) {
 	return g.ListTraffic(), nil
 }
 
-// ClearTraffic empties that list. Rules stay.
+// TrafficHistory lists the connections of a workspace minute by minute.
+func (w *Workspaces) TrafficHistory(id string) ([]guest.Moment, error) {
+	g, err := w.Guest(id)
+	if err != nil {
+		return nil, err
+	}
+	return g.History(), nil
+}
+
+// ClearTraffic empties the list and the history. Rules stay.
 func (w *Workspaces) ClearTraffic(id string) error {
 	g, err := w.Guest(id)
 	if err == nil {

@@ -67,7 +67,19 @@ type Host struct {
 	Usage
 }
 
-const maxRecords = 5000
+// Moment is what one program did with one host within one minute.
+type Moment struct {
+	App     string `json:"app"`
+	Host    string `json:"host"`
+	Address string `json:"address"`
+	Port    string `json:"port"` // such as tcp 443
+	Usage          // no connections, only data: one from before goes on
+}
+
+const (
+	maxRecords = 5000
+	maxHistory = 3000
+)
 
 // traffic exchanges configurations and reports with a running guest.
 type traffic struct {
@@ -76,6 +88,7 @@ type traffic struct {
 	config  netwatch.Config
 	configs *os.File // to the running guest
 	Records map[netwatch.Key]*netwatch.Record
+	history []Moment // the oldest first
 }
 
 // watch starts cmd with the files that --watch-network uses.
@@ -156,6 +169,7 @@ func (t *traffic) add(records []netwatch.Record) {
 		t.Records = map[netwatch.Key]*netwatch.Record{}
 	}
 	for _, r := range records {
+		t.remember(r)
 		if old := t.Records[r.Key()]; old != nil {
 			old.Add(r)
 			continue
@@ -173,10 +187,35 @@ func (t *traffic) add(records []netwatch.Record) {
 	}
 }
 
+// remember adds a record to the history. The caller holds t.Mu.
+func (t *traffic) remember(r netwatch.Record) {
+	m := Moment{App: r.App, Host: r.Host, Address: r.Address, Port: port(&r)}
+	minute := r.Last.Truncate(time.Minute)
+	for i := len(t.history) - 1; i >= 0; i-- {
+		h := &t.history[i]
+		if h.Last.Before(minute) {
+			break
+		}
+		if h.App == m.App && h.Host == m.Host && h.Port == m.Port && h.Last.Truncate(time.Minute).Equal(minute) {
+			h.add(r)
+			if r.Address != "" {
+				h.Address = r.Address
+			}
+			return
+		}
+	}
+	m.add(r)
+	if len(t.history) >= maxHistory {
+		t.history = slices.Delete(t.history, 0, len(t.history)-maxHistory+1)
+	}
+	t.history = append(t.history, m)
+}
+
 func (t *traffic) clear() {
 	t.Mu.Lock()
 	defer t.Mu.Unlock()
 	clear(t.Records)
+	t.history = nil
 }
 
 func (t *traffic) list() Traffic {
@@ -234,5 +273,13 @@ func port(r *netwatch.Record) string {
 // ListTraffic lists the programs and the hosts that they connected to.
 func (g *Guest) ListTraffic() Traffic { return g.Traffic.list() }
 
-// ClearTraffic empties that list.
+// History lists what happened when, minute by minute, the oldest first. It
+// begins when the app starts or the list is cleared, and has a limited length.
+func (g *Guest) History() []Moment {
+	g.Traffic.Mu.Lock()
+	defer g.Traffic.Mu.Unlock()
+	return append([]Moment{}, g.Traffic.history...) // [] and not null
+}
+
+// ClearTraffic empties the list and the history.
 func (g *Guest) ClearTraffic() { g.Traffic.clear() }

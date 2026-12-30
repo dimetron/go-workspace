@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="projects.css">
 <link rel="stylesheet" href="computers.css">
 <link rel="stylesheet" href="files.css">
+<link rel="stylesheet" href="rules.css">
 </head>
 <body>
 <!-- One icon set: 20 by 20, 1.5 stroke, round ends. -->
@@ -47,6 +48,7 @@
   <symbol id="i-key" viewBox="0 0 20 20"><path d="M7 9.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7ZM9.600 10.5 16 4M13.5 6.5l2 2"/></symbol>
   <symbol id="i-export" viewBox="0 0 20 20"><path d="M10 12.500V3.500M6.500 7 10 3.500 13.500 7M4 11v4.500a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V11"/></symbol>
   <symbol id="i-history" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3L4 7.5M4 3.5v4h4M10 7v3.5l2.5 1.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 20 20"><path d="M10 2.5 16 5v4.500c0 3.700-2.500 6.500-6 8-3.500-1.500-6-4.300-6-8V5l6-2.500ZM7.300 10l2 2 3.500-4"/></symbol>
   <symbol id="i-routes" viewBox="0 0 20 20"><path d="M3 10h5l3-5h6M8 10l3 5h6M15 3l2 2-2 2M15 13l2 2-2 2"/></symbol>
   <symbol id="i-cluster" viewBox="0 0 20 20"><path d="m10 2.5 6.5 3.3v7.9L10 17.5l-6.5-3.8V5.8L10 2.5ZM10 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM10 2.5v5M16.5 13.5l-4.3-2.3M3.5 13.5l4.3-2.3"/></symbol>
   <symbol id="i-edit" viewBox="0 0 20 20"><path d="M4 16l.8-3.300 8.400-8.400a1.400 1.400 0 0 1 2 0l.5.5a1.400 1.400 0 0 1 0 2L7.300 15.200 4 16ZM11.800 5.700l2.500 2.500"/></symbol>
@@ -82,6 +84,7 @@
     <i class="rule"></i>
     <button class="icon" data-view="addons" title="Containers" aria-label="Containers"><svg><use href="#i-box"/></svg></button>
     <button class="icon" data-view="network" title="Network" aria-label="Network"><svg><use href="#i-network"/></svg></button>
+    <button class="icon" data-view="netrules" title="Network rules" aria-label="Network rules"><svg><use href="#i-shield"/></svg></button>
     <button class="icon" data-view="sandbox" title="Workspace settings" aria-label="Workspace settings"><svg><use href="#i-settings"/></svg></button>
     <span class="space"></span>
     <button class="icon" data-view="resources" title="Resources" aria-label="Resources"><svg><use href="#i-resources"/></svg></button>
@@ -123,7 +126,7 @@
         <div class="line"><p id="totals" class="note text"></p><button id="clear-traffic" class="icon" title="Clear the list" aria-label="Clear the list"><svg><use href="#i-trash"/></svg></button></div>
         <input id="find" type="search" aria-label="Find a program or host" placeholder="Find a program or host" spellcheck="false" autocomplete="off">
         <ul id="programs"></ul>
-        <div id="rules-head" class="head" title="Right-click to export the rules"><h2>Rules</h2><button id="new-rule" class="icon" title="Add a rule" aria-label="Add a rule" aria-expanded="false"><svg><use href="#i-plus"/></svg></button></div>
+        <div id="rules-head" class="head" title="Right-click to export the rules"><h2>Rules</h2><span class="space"></span><button class="icon" data-view="netrules" title="All programs, connections and rules" aria-label="Open the network rules"><svg><use href="#i-shield"/></svg></button><button id="new-rule" class="icon" title="Add a rule" aria-label="Add a rule" aria-expanded="false"><svg><use href="#i-plus"/></svg></button></div>
         <form id="rule" class="inline" hidden>
           <label class="field"><span>Program</span><input name="app" list="apps" placeholder="Any program" spellcheck="false" autocomplete="off"></label>
           <label class="field"><span>Host</span><input name="host" placeholder="Any host" spellcheck="false" autocomplete="off"><small>A name, which includes the names below it, an address or a subnet.</small></label>
@@ -216,6 +219,53 @@
         <div class="box"><table id="routes" hidden><thead><tr><th>Destination</th><th>Interface</th><th>Via</th></tr></thead><tbody></tbody></table></div>
         <ul id="other-links" class="items plain box" aria-label="Other interfaces"></ul>
       </section>
+    </div>
+
+    <div id="netrules" hidden>
+      <nav aria-label="Programs">
+        <input data-part="find" type="search" aria-label="Find a program or host" placeholder="Find a program or host" spellcheck="false" autocomplete="off">
+        <span class="segments" data-part="filter" role="group" aria-label="Which programs to show"><button type="button" value="all">All</button><button type="button" value="denied">Denied</button><button type="button" value="rules">With rules</button></span>
+        <div class="line"><span class="text">Without a rule</span>
+          <span class="segments" data-part="default" role="group" aria-label="Connections without a rule"><button type="button" value="allow">Allow</button><button type="button" value="deny">Deny</button></span></div>
+        <p class="note" data-part="none" hidden>Nothing matches.</p>
+        <ul data-part="programs"></ul>
+      </nav>
+      <section aria-label="Connections and rules">
+        <div class="title"><h2 data-part="title"></h2><span class="note" data-part="path"></span></div>
+        <p class="note" data-part="note" role="status" hidden></p>
+        <figure>
+          <figcaption><span>Connections in the last hour</span><span class="key">Allowed</span><span class="key no">Denied</span><span data-part="top"></span></figcaption>
+          <div data-part="bars" role="img" aria-label="Connections in each minute of the last hour. The list below has the numbers."></div>
+          <div class="axis"><span data-part="from"></span><span>now</span></div>
+        </figure>
+        <div class="tabs" data-part="pages" role="tablist" aria-label="About the selection"><button type="button" role="tab" value="history">Connections</button><button type="button" role="tab" value="rules">Rules</button></div>
+        <div data-part="scroll">
+          <div data-part="page-history" role="tabpanel" aria-label="Connections">
+            <p class="note" data-part="history-note"></p>
+            <table><colgroup><col style="width: 96px"><col style="width: 13%"><col><col style="width: 88px"><col style="width: 104px"><col style="width: 72px"><col style="width: 72px"></colgroup>
+              <thead><tr><th>Time</th><th>Program</th><th>Host</th><th>Port</th><th>Result</th><th class="number">Down</th><th class="number">Up</th></tr></thead><tbody data-part="moments"></tbody></table>
+          </div>
+          <div data-part="page-rules" role="tabpanel" aria-label="Rules" hidden>
+            <form>
+              <input name="app" list="rule-apps" aria-label="Program" placeholder="Any program" spellcheck="false" autocomplete="off">
+              <input name="host" aria-label="Host" title="A name, which includes the names below it, an address or a subnet" placeholder="Any host" spellcheck="false" autocomplete="off">
+              <button name="verdict" value="allow">Allow</button><button name="verdict" value="deny">Deny</button>
+              <datalist id="rule-apps"></datalist>
+            </form>
+            <p class="note" data-part="rules-note"></p>
+            <table><colgroup><col style="width: 24%"><col><col style="width: 64px"><col style="width: 190px"><col style="width: 38px"></colgroup>
+              <thead><tr><th>Program</th><th>Host</th><th>Rule</th><th></th><th></th></tr></thead><tbody data-part="rules"></tbody></table>
+          </div>
+        </div>
+      </section>
+      <aside aria-label="Summary">
+        <dl class="sums"><div><dt>Down</dt><dd data-part="down"></dd></div><div><dt>Up</dt><dd data-part="up"></dd></div></dl>
+        <div><h3>Connections</h3><p class="allowed" data-part="allowed" style="margin: 0"></p><p class="refused" data-part="denied" style="margin: 0"></p></div>
+        <p class="note" data-part="idle" hidden>Everything without a rule is allowed, and no rule denies anything. So these rules change nothing until you deny what has no rule.</p>
+        <div><h3>Top programs</h3><ul data-part="top-programs"></ul></div>
+        <div><h3>Top hosts</h3><ul data-part="top-hosts"></ul></div>
+        <div class="buttons"><button type="button" data-part="export">Export rules…</button><button type="button" data-part="clear" title="Clear the connections and the numbers. Rules stay.">Clear</button></div>
+      </aside>
     </div>
 
     <div id="addons" class="sheets" hidden>

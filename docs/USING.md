@@ -78,6 +78,12 @@ made-up projects and figures.
 - **Traffic**, on the right of a workspace: which program talks to which host,
   with rules to allow or deny it. The network inside k3s is allowed by default.
   Right-click the rules to export them to a JSON file.
+- **Network rules** (the shield) is a screen for the same: all programs with a switch for each host, a history of their
+  connections minute by minute, all rules, and a summary. The history is kept while the app runs, up to 3000 entries.
+  In a cluster with a service mesh such as Istio, the program is the proxy of the mesh (`ztunnel`), not the one in the pod.
+
+  ![The network rules of a workspace: its programs, their connections in the last hour, and a summary](images/rules.png)
+
 - **Network:** interfaces, routes, which addresses go through the Mac or the iPhone, DNS
   servers and names with a fixed address.
 - **Tailscale:** once it is allowed, `tailscale up` in a shell joins your tailnet. The login is kept, and Tailscale
