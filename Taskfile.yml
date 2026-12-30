@@ -52,7 +52,7 @@ tasks:
       # The image has to start, and to have what a workspace needs.
       - >-
         ./go-workspace run --nftables --net=none --pull=never --cache-dir linux/build/cache linux/build/image.tar
-        sh -euc 'iptables -t nat -L -n >/dev/null; nft list ruleset; go-workspace-guest help >/dev/null; zsh -lic "starship prompt" >/dev/null; claude --version >/dev/null; claude doctor 2>&1 | grep -q "Remote Control is disabled by your organization"; pi --version >/dev/null; oc version --client >/dev/null; /usr/bin/tailscale version >/dev/null; apk info -v | sort' > linux/packages.txt
+        sh -euc 'iptables -t nat -L -n >/dev/null; nft list ruleset; go-workspace-guest help >/dev/null; zsh -lic "starship prompt" >/dev/null; claude --version >/dev/null; claude doctor 2>&1 | grep -q "Remote Control is disabled by your organization"; pi --version >/dev/null; go version >/dev/null; gopls version >/dev/null; dlv version >/dev/null; impl "r *R" io.Reader >/dev/null; command -v goplay >/dev/null; oc version --client >/dev/null; /usr/bin/tailscale version >/dev/null; apk info -v | sort' > linux/packages.txt
       - chmod 644 linux/build/image.tar
       - mv -f linux/build/image.tar linux/image.tar
       - rm -rf linux/build

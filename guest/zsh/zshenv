@@ -3,9 +3,9 @@
 # Without this file zsh asks its questions for new users.
 [[ ! -o interactive || -e ~/.zshrc ]] || print '# Your own zsh settings. They come after those in /etc/zsh/zshrc.' >~/.zshrc
 
-# ~/.local/bin in front and ~/go/bin (go install) at the end, once, for every zsh (also the ones that are not login shells).
+# ~/.local/bin in front, ~/go/bin (go install) and then the Go tools of the image at the end, once, for every zsh (also the ones that are not login shells).
 typeset -U path
-path=(~/.local/bin $path ~/go/bin)
+path=(~/.local/bin ${path:#/usr/local/lib/go-tools/bin} ~/go/bin /usr/local/lib/go-tools/bin)
 
 # On Alpine `pi upgrade` would add a package in /usr/bin, behind the pi of the image in the PATH.
 pi() {

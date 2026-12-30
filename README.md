@@ -26,6 +26,7 @@ ordinary macOS process on Apple's hypervisor.
   `kubectl` can use them.
 - **Projects** with worktrees, files, changes, pull requests and a task board.
 - **Claude Code and [pi](https://github.com/dimetron/pi-go)** are installed.
+- **Go** with `gopls`, the `dlv` debugger, `impl` and `goplay`, as editors ask for them.
 - **Snapshots, pause and duplicates** of a whole workspace.
 - **Workspaces of another computer** in the same window, without SSH.
 - **Two ways out:** the network of the Mac, or the mobile data of an iPhone on its USB port, by address.
