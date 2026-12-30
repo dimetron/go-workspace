@@ -33,9 +33,9 @@ crun they run.
 
 **k3s stays on `eth0`.** Its node address must not change when the iPhone takes over the default route.
 
-**Reachable from the Mac only.** Docker's socket is forwarded to a Unix socket.
-The k3s API gets a free port on `127.0.0.1`. Published container ports open on
-`127.0.0.1` too. The app shows the variables to set for `docker` and `kubectl`.
+**Docker's socket and the k3s API are for the Mac only.** The socket is forwarded to a Unix socket.
+The k3s API gets a free port on `127.0.0.1`. Published container ports are
+not: on a Mac they open on `0.0.0.0`, for the local network too (`PublishAddr`). The app shows the variables to set for `docker` and `kubectl`.
 
 **A cluster port is forwarded by the app.** It listens on `127.0.0.1` and
 carries each connection through the SOCKS proxy that the guest runs
@@ -139,11 +139,9 @@ an ordinary user of a container cannot write, or files arrive on the Mac with mo
   has seen it: it has an entry `sha256:…` there. `docker rmi` with that name
   does.
 - `docker images` shows such an entry for each image, twice.
-- Mac folders cannot be mounted: `docker run -v $PWD:/x` gives an empty folder,
-  without an error. `docker build` works, as the command sends the files. gvx
-  could serve a folder to a running guest (`mount serve`), but projects stay in
-  the workspace by decision, see [app/ADR.md](../app/ADR.md).
-- Ports of `docker run -p` open on `127.0.0.1` of the Mac by gvx's
+- Only folders of the Mac that are shared with the workspace can be mounted. The app asks for a
+  new one, see above. `docker build` needs none, as the command sends the files.
+- Ports of `docker run -p` open on all addresses of the Mac by gvx's
   `--auto-publish`, at most 64 at a time. It does not open NodePort and
   LoadBalancer services (`TestLiveHostDefault` checks this): forward them
   instead.
@@ -152,7 +150,7 @@ an ordinary user of a container cannot write, or files arrive on the Mac with mo
 - Only TCP can be forwarded. Headless services are not listed, their pods are.
 - **Open** is offered for HTTP only: a browser tab refuses the certificates
   that a cluster signs itself.
-- gvx publishes every port that opens in the guest on `127.0.0.1`, not only
+- gvx publishes every port that opens in the guest, not only
   containers' ports. One that is taken on the Mac is skipped.
 - The `kubeconfig.yaml` of a workspace gives full control of the cluster.
   Only the user can read it.

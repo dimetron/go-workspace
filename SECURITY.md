@@ -18,6 +18,8 @@ A workspace is meant to keep its programs away from the Mac. These are vulnerabi
 - **Terminals of the Mac** ("This Mac") are not in a sandbox. They can do whatever you can.
 - **Whoever has a link** of Remote servers has a shell in every workspace of that Mac, until
   you revoke it. Treat a link like a password.
+- **Published ports.** What listens on a port in a workspace can be reached from your network, as the Mac
+  offers it on all its addresses. Only the k3s API and Docker's socket stay on the Mac.
 - **Containers in one workspace** share its kernel. Use another workspace for what must be apart.
 - **Compatibility mode** on Windows runs without the hypervisor, and says so before you allow it.
 

@@ -29,7 +29,14 @@ line of `go.mod`; keep the two lines the same.
   ```
 
 - A decision that someone could question later is in the `ADR.md` of its part, in `docs/`.
+- A new word for something in the app is in [GLOSSARY.md](GLOSSARY.md), and a new module or path in
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- If the window looks different, `task screenshots` takes the pictures of the docs again. Their data is in
+  `cmd/screenshots/demo.js` and made up: never use pictures of your own workspaces.
 - No keys, logins, host names or addresses of your own, also not in tests. Use `example.com`,
   `192.168.1.0/24` and `/Users/you`.
+
+GitHub runs `task test` and builds the app for each pull request. It cannot run the live tests, as its Macs
+have no hypervisor.
 
 Write comments that say why, in plain words. Prefer the standard library and little code.
