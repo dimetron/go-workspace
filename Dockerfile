@@ -1,13 +1,12 @@
 # The Linux image of every workspace. Add your own tools at the end, then run
 # `task app`, or `task build` for the command line only.
 #
-# Packages of Alpine belong in apk.list; anything else goes here. The build runs
+# Packages of Wolfi belong in apk.list; anything else goes here. The build runs
 # in a guest of our own (`task image`), and Docker is not needed for it.
-FROM scratch
-ARG ALPINE
-# aarch64, or x86_64 for servers with an Intel or AMD processor
-ARG ARCH=aarch64
-ADD linux/src/alpine-minirootfs-${ALPINE}-${ARCH}.tar.gz /
+# Wolfi: glibc, small packages, and a rebuild for each fix. It has no releases, so
+# the digest pins only the base, as the packages are always the newest.
+FROM cgr.dev/chainguard/wolfi-base@sha256:c9fed9cbb8ca6037d15ebc1f6d5f04fbc19be26b558e8f678396a9ada2651f32
+USER root
 # /root/.local/bin first: tools that install for the user (pip --user, pipx, uv, curl | sh installers) land there.
 # /root/go/bin last: what `go install` builds.
 # Other users get their own folders from /etc/profile.d/shell.sh and /etc/zsh/zshenv.
@@ -15,10 +14,23 @@ ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbi
 
 COPY apk.list /tmp/
 # The root filesystem is older than the packages, so its own ones get their fixes too.
+# The base takes them from Chainguard's own repository, this is the public one.
+RUN echo https://packages.wolfi.dev/os > /etc/apk/repositories && rm -f /etc/apk/keys/chainguard-*
 RUN apk upgrade --no-cache && apk add --no-cache $(sed 's/#.*//' /tmp/apk.list) && rm /tmp/apk.list
 # The nftables variants of these commands know fewer matches of this kernel.
 RUN mkdir -p /usr/local/sbin && for t in iptables ip6tables; do for s in "" -save -restore; do \
       ln -s /usr/sbin/$t-legacy$s /usr/local/sbin/$t$s; done; done
+
+# Wolfi has no packages of these.
+RUN set -e; get() { \
+      mkdir -p "$3"; curl -fsSL --retry 3 "https://codeload.github.com/$1/tar.gz/$2" | tar -xz --strip-components=1 -C "$3"; }; \
+  get ohmyzsh/ohmyzsh fb8eb6ccb610ea99351a3c8bb76d147f2571fd02 /usr/share/oh-my-zsh; \
+  p=/usr/share/zsh/plugins; \
+  get zsh-users/zsh-autosuggestions 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5 $p/zsh-autosuggestions; \
+  get zsh-users/zsh-syntax-highlighting 85d8df2429db0a1eba933f2d4d1f06ed4782f2ae $p/zsh-syntax-highlighting; \
+  get zsh-users/zsh-completions 5ba9d709dc8995a18e9c9e7278558e550c833496 /tmp/completions; \
+  mkdir -p /usr/share/zsh/site-functions; cp /tmp/completions/src/_* /usr/share/zsh/site-functions/; rm -rf /tmp/completions; \
+  helm completion zsh > /usr/share/zsh/site-functions/_helm; k9s completion zsh > /usr/share/zsh/site-functions/_k9s
 
 # arkade installs command line tools and Kubernetes apps: arkade get --help
 RUN case $(uname -m) in \
@@ -29,7 +41,7 @@ RUN case $(uname -m) in \
 RUN arkade completion zsh > /usr/share/zsh/site-functions/_arkade
 
 # oc, the command line of OpenShift: https://mirror.openshift.com/pub/openshift-v4/aarch64/clients/ocp/
-# It is built for glibc and runs with gcompat. The archive's kubectl is the same program again.
+# The archive's kubectl is the same program again.
 RUN case $(uname -m) in \
     aarch64) a=arm64 sum=4f74c3fcc087c4d02d0cd1d4418c4372456d3d6d292912f9b282b2f0a6999d25 ;; \
     x86_64) a=amd64 sum=41d19c524247a48e845b7f87a298fdaf106c9cb6475083b5e96ebb627417fe54 ;; esac && \
@@ -40,11 +52,17 @@ RUN case $(uname -m) in \
 
 # Coding agents. A newer one that you install yourself lands in /root/.local/bin, which
 # comes first and is kept with the workspace.
-# Claude Code, from Anthropic's signed repository: https://code.claude.com/docs/en/setup
-RUN curl -fsSLo /etc/apk/keys/claude-code.rsa.pub https://downloads.claude.ai/keys/claude-code.rsa.pub && \
-  echo "395759c1f7449ef4cdef305a42e820f3c766d6090d142634ebdb049f113168b6  /etc/apk/keys/claude-code.rsa.pub" | sha256sum -c - && \
-  chmod 644 /etc/apk/keys/claude-code.rsa.pub
-RUN echo https://downloads.claude.ai/claude-code/apk/stable >> /etc/apk/repositories && apk add --no-cache claude-code
+# Claude Code: Anthropic's package for apk is built for musl, so this is the program
+# that its install script would take, with the checksum of the same manifest.
+RUN set -e; case $(uname -m) in aarch64) p=linux-arm64 ;; x86_64) p=linux-x64 ;; esac; \
+  u=https://downloads.claude.ai/claude-code-releases; v=$(curl -fsSL $u/stable); \
+  sum=$(curl -fsSL $u/$v/manifest.json | jq -er ".platforms[\"$p\"].checksum"); \
+  curl -fsSLo /usr/local/bin/claude --retry 3 $u/$v/$p/claude; \
+  echo "$sum  /usr/local/bin/claude" | sha256sum -c -; chmod 755 /usr/local/bin/claude
+# Settings that no one in the workspace overrides: the image brings the updates, and nothing
+# of the account comes in or goes out by itself. The workspace is the sandbox, so Claude
+# Code's own one is off; it cannot start on this kernel.
+COPY --chmod=644 guest/claude/managed-settings.json /etc/claude-code/managed-settings.d/10-go-workspace.json
 # pi, the latest release, with its own install script, which checks the download.
 # `pi upgrade` runs the same script: guest/zsh/zshenv gives it the same folder.
 RUN set -e; curl -fsSLo /tmp/pi.sh --retry 3 https://raw.githubusercontent.com/dimetron/pi-go/main/scripts/install.sh; \
@@ -56,7 +74,7 @@ COPY guest/zsh/zshenv guest/zsh/zshrc guest/zsh/light.zsh guest/zsh/highlighting
 RUN zsh -fc "autoload -Uz compinit && compinit -u -d /usr/share/zsh/light.zcompdump" && test -s /usr/share/zsh/light.zcompdump
 COPY guest/zsh/starship.toml /etc/starship.toml
 # for logins over SSH, as in the app
-RUN sed -i "/^root:/s#/bin/sh\$#/bin/zsh#" /etc/passwd && grep -q "^root:.*/bin/zsh" /etc/passwd
+RUN sed -i "/^root:/s#:[^:]*\$#:/bin/zsh#" /etc/passwd && grep -q "^root:.*/bin/zsh" /etc/passwd
 
 COPY guest/profile.sh /etc/profile.d/shell.sh
 COPY --chmod=755 guest/addon /usr/local/bin/addon

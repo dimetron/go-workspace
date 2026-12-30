@@ -52,6 +52,8 @@ made-up projects and figures.
   as the title (OSC 0 and 2).
 - **Coding agents:** `claude` (Claude Code) and `pi` ([pi-go](https://github.com/dimetron/pi-go)) are
   installed. Their settings and logins in `/root` are kept, as is a newer version that you install.
+  Claude Code does not update itself, and Remote Control, artifacts, and the connectors, skills and plugins of your
+  claude.ai account are off ([why](image/ADR.md)).
 - **Terminal**, below This Mac, in the menu of the + button or with ⇧⌘T: shells of the Mac
   itself, in your home folder. ⌘T always opens one in the workspace.
   They are not in a sandbox and can do whatever you can. Each connected server has one as well, if

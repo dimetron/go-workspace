@@ -9,7 +9,7 @@ fi
 
 export ZSH=/usr/share/oh-my-zsh
 ZSH_CACHE_DIR=~/.cache/oh-my-zsh
-ZSH_COMPDUMP=$ZSH_CACHE_DIR/zcompdump
+ZSH_COMPDUMP=$ZSH_CACHE_DIR/zcompdump-$ZSH_VERSION # another zsh cannot read the compiled file
 mkdir -p $ZSH_CACHE_DIR/completions
 ZSH_THEME= # Starship draws the prompt
 DISABLE_AUTO_UPDATE=true

@@ -92,11 +92,14 @@ you use them from the app through Remote servers.
 | `task test:live` | two real workspaces side by side |
 | `task test:guest` | tests of the guest-only code, in a guest |
 | `task screenshots` | takes the pictures of the docs again (needs Chrome) |
-| `task audit` | base image signature and vulnerability scan (grype) |
+| `task audit` | base image signature, and a vulnerability scan of the image and our code (grype, govulncheck) |
 
 GitHub runs the tests and builds the app for each change on `main` and each pull request
 ([.github/workflows/build.yml](.github/workflows/build.yml)). The disk image is under Artifacts of the
 run. It is signed ad hoc only, so macOS asks before it opens a downloaded one.
+
+Each day, and for a change of the image or of a dependency, it also scans for known vulnerabilities
+([.github/workflows/security.yml](.github/workflows/security.yml)). The findings are under Security, Code scanning.
 
 The Linux image comes from the [Dockerfile](Dockerfile), with the packages in [apk.list](apk.list): add
 your tools to either, then run `task app`.

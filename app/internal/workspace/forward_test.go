@@ -212,7 +212,7 @@ func TestLiveForward(t *testing.T) {
 	}
 
 	// A kept one opens again with the workspace, and answers when the cluster does.
-	shell("kubectl apply -f - 2>&1 <<'E'" + testCluster + "E")
+	shell("kubectl apply -f - <<'E'" + testCluster + "E")
 	ready()
 	if err := w.KeepForward(id, toService.Local, true); err != nil {
 		t.Fatal(err)
@@ -250,7 +250,7 @@ func TestLiveForward(t *testing.T) {
 		}
 		return c, nil
 	}}}
-	shell("mkdir -p /tmp/w; echo inside > /tmp/w/index.html; busybox-extras httpd -p 127.0.0.1:18077 -h /tmp/w || python3 -m http.server -b 127.0.0.1 -d /tmp/w 18077 >/dev/null 2>&1 & sleep 2")
+	shell(`printf 'HTTP/1.0 200 OK\r\nContent-Length: 7\r\n\r\ninside\n' >/tmp/answer; setsid socat TCP-LISTEN:18077,bind=127.0.0.1,fork,reuseaddr SYSTEM:"cat /tmp/answer" >/dev/null 2>&1 & sleep 1`)
 	for address, size := range map[string]int{fmt.Sprintf("http://shop.localhost:%d/", toService.Local): 300000, "http://shop.localhost:18077/": len("inside\n")} {
 		r, err := tab.Get(address)
 		if err != nil {
