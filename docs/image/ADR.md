@@ -13,7 +13,7 @@ one folder and usable offline.
 
 | Path | Size | Content |
 |---|---|---|
-| `linux/image.tar` | 496 MB | the image, all that is needed to boot |
+| `linux/image.tar` | 574 MB | the image, all that is needed to boot |
 | `linux/src/` | 11 MB | the pinned root filesystem and `go-workspace-guest` |
 | `linux/packages.txt` | | the versions of the packages in the image |
 | `linux/cache/` | varies | gvx's unpacked layers, rebuilt when missing |
@@ -49,11 +49,18 @@ start could not add that package again. So zsh gives an upgrade the same folder.
 gets whichever release is the latest when it is built, and an upgrade lasts until the workspace
 stops, like all of `/usr`.
 
+**Go and four of its tools are in the image**: `gopls`, `dlv`, `impl` and `goplay`, which editors otherwise
+offer to install in each workspace. The Dockerfile pins their versions and builds them with the Go of
+that day. They are in `/usr/local/lib/go-tools/bin`, last in `PATH`, so a newer one in `~/go/bin` wins.
+Known limit: if a program ends after it stopped at a breakpoint, `dlv` does not notice and waits. Stop it
+by hand. Breakpoints, steps and values work.
+
 **zsh with Oh My Zsh and Starship.** The settings are in `/etc/zsh` and
 `/etc/starship.toml`, because `/root` is a volume and would hide them.
 
 **Claude Code has managed settings** (`guest/claude/managed-settings.json`). They turn off its updates in the
 background, telemetry, Remote Control, artifacts, and the connectors, skills and plugins of the claude.ai account.
+Commits and pull requests get no line about Claude Code.
 Its own sandbox is off: the workspace is one already, and bubblewrap cannot make a network namespace on this kernel. Nothing
 in `/root` or a project overrides them. To have a feature back, change the file and build the image.
 

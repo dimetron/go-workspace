@@ -10,6 +10,7 @@ eudev             # udevd/udevadm: interface naming and device rules
 fping             # ping many hosts at once
 fzf               # find in lists: Ctrl-R for the history, Ctrl-T for files
 git               # the app's list of changes, and git in the shells
+go                # the Go toolchain, for gopls and the other tools in the Dockerfile too
 helm              # install and manage Kubernetes charts
 iperf3            # TCP/UDP throughput measurement
 iproute2          # ip/ss/tc: addresses, routes, sockets, qdiscs

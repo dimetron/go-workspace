@@ -8,9 +8,10 @@
 FROM cgr.dev/chainguard/wolfi-base@sha256:c9fed9cbb8ca6037d15ebc1f6d5f04fbc19be26b558e8f678396a9ada2651f32
 USER root
 # /root/.local/bin first: tools that install for the user (pip --user, pipx, uv, curl | sh installers) land there.
-# /root/go/bin last: what `go install` builds.
+# /root/go/bin near the end: what `go install` builds. The Go tools of the image come after it,
+# so that a newer one of your own is used.
 # Other users get their own folders from /etc/profile.d/shell.sh and /etc/zsh/zshenv.
-ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/go/bin
+ENV PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/go/bin:/usr/local/lib/go-tools/bin
 
 COPY apk.list /tmp/
 # The root filesystem is older than the packages, so its own ones get their fixes too.
@@ -49,6 +50,15 @@ RUN case $(uname -m) in \
   echo "$sum  /tmp/oc.tar.gz" | sha256sum -c - && \
   tar -xzf /tmp/oc.tar.gz -C /usr/local/bin oc && chown root:root /usr/local/bin/oc && rm /tmp/oc.tar.gz && \
   oc completion zsh > /usr/share/zsh/site-functions/_oc
+
+# Tools for Go that editors ask for: the language server, the debugger, stubs for
+# interfaces and the playground. The checksum database of Go checks the downloads.
+# No -trimpath: impl finds the standard library through the path that is built in.
+RUN set -e; export GOBIN=/usr/local/lib/go-tools/bin GOPATH=/tmp/go GOCACHE=/tmp/go-cache GOFLAGS=-modcacherw CGO_ENABLED=0; \
+  for t in golang.org/x/tools/gopls@v0.25.0 github.com/go-delve/delve/cmd/dlv@v1.28.0 \
+      github.com/josharian/impl@v1.5.0 github.com/haya14busa/goplay/cmd/goplay@v1.0.0; do \
+    n=0; until go install -ldflags='-s -w' $t; do n=$((n+1)); [ $n -lt 4 ] || exit 1; sleep $((n*10)); done; \
+    rm -rf /tmp/go /tmp/go-cache; done; rm -rf /root/.config/go
 
 # Coding agents. A newer one that you install yourself lands in /root/.local/bin, which
 # comes first and is kept with the workspace.

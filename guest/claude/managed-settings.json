@@ -12,6 +12,8 @@
   "isolatePeerMachines": true,
   "disableDeepLinkRegistration": "disable",
   "attribution": {
+    "commit": "",
+    "pr": "",
     "sessionUrl": false
   },
   "sandbox": {
