@@ -61,10 +61,13 @@ type PhoneState struct {
 // MacNet lists the interfaces. Port names come from networksetup, which is slow
 // and rarely changes, so they are kept for a while.
 type MacNet struct {
-	mu       sync.Mutex
-	ports    map[string]string // device to port name
-	portsAt  time.Time
-	gateways map[string]string // "device address" to gateway
+	mu        sync.Mutex
+	ports     map[string]string // device to port name
+	portsAt   time.Time
+	gateways  map[string]string // "device address" to gateway
+	dns       netwatch.HostDNS
+	dnsAt     time.Time
+	dnsChange time.Time // the last sign of a change
 }
 
 const portsFor = 30 * time.Second
@@ -331,23 +334,26 @@ func (g *Guest) routerProblem() string {
 	return g.phoneProblem
 }
 
-// phoneConfig computes the configuration to send, with the phone part.
-func (g *Guest) phoneConfig(ctx context.Context) netwatch.Config {
+// macConfig computes the configuration to send, with what the Mac has now: the
+// phone, and its way to find names.
+func (g *Guest) macConfig(ctx context.Context) netwatch.Config {
 	n := g.currentNet()
 	c := n.Config
 	if p, _, err := g.phone(ctx, n, g.networkNow()); err == nil {
 		c.Phone = p
 	}
+	c.Host = g.Mac.DNS(ctx)
 	return c
 }
 
-// RefreshPhone sends the configuration again if the phone's part changed.
-func (g *Guest) RefreshPhone(ctx context.Context) {
+// RefreshMac sends the configuration again if the Mac's part changed: a phone was
+// plugged in or out, or a VPN connected or ended.
+func (g *Guest) RefreshMac(ctx context.Context) {
 	if g.Current() == nil {
 		return
 	}
-	c := g.phoneConfig(ctx)
-	if g.Traffic.phoneChanged(c.Phone) {
+	c := g.macConfig(ctx)
+	if g.Traffic.macChanged(c) {
 		g.Traffic.setConfig(c)
 	}
 }

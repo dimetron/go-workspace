@@ -74,6 +74,7 @@ type Watcher struct {
 	fixed   map[string][]netip.Addr
 	servers []netip.Addr
 	phone   Phone
+	host    HostDNS
 	names   map[netip.Addr][]string // the latest name comes last
 	pending map[pendingKey]*Record
 	flows   map[*Flow]struct{}
@@ -107,7 +108,7 @@ func (w *Watcher) Configure(c Config) {
 			w.fixed[n.Name] = append(w.fixed[n.Name], a)
 		}
 	}
-	w.phone = c.Phone
+	w.phone, w.host = c.Phone, c.Host
 	w.servers = nil
 	for _, s := range c.DNS {
 		if a, err := netip.ParseAddr(s); err == nil {
@@ -142,6 +143,20 @@ func (w *Watcher) HasAppRules() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return slices.ContainsFunc(w.policy.Rules, func(r Rule) bool { return r.App != "" })
+}
+
+// Pinned reports whether the user gave the name an address.
+func (w *Watcher) Pinned(name string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.fixed[name] != nil
+}
+
+// HostDNS returns how the computer finds names now, if the app has said so.
+func (w *Watcher) HostDNS() HostDNS {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.host
 }
 
 // Servers returns the DNS servers to ask instead of the network's own, if any.

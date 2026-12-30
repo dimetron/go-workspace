@@ -17,6 +17,8 @@ type Config struct {
 	// Phone is the Mac interface that the guest's phone0 leaves through. Empty
 	// means that phone0 leads nowhere.
 	Phone Phone `json:"phone"`
+	// Host is how the computer finds names now. The app keeps it up to date.
+	Host HostDNS `json:"host,omitzero"`
 }
 
 // Phone names a Mac interface, such as the iPhone's USB tethering. Index is the
@@ -96,6 +98,9 @@ func (c Config) Normalize() (Config, error) {
 		servers = append(servers, a.Unmap().String())
 	}
 	c.Names, c.DNS = names, servers
-	c.Phone, err = c.Phone.normalize()
+	if c.Phone, err = c.Phone.normalize(); err != nil {
+		return c, err
+	}
+	c.Host, err = c.Host.normalize()
 	return c, err
 }

@@ -24,7 +24,7 @@ The guest has two ways out:
 |---|---|
 | `10.0.2.15/24` | the guest, on `eth0` (MTU 1500) |
 | `10.0.2.2` | the gateway. Connections to it arrive at `127.0.0.1` on the Mac. Also named `host.docker.internal` |
-| `10.0.2.3` | DNS. gvx forwards queries to the Mac's DNS servers |
+| `10.0.2.3` | DNS. The Mac's DNS servers answer, see [below](#when-a-vpn-connects) |
 | `127.0.0.1` | the guest's own loopback, not the Mac's |
 
 Every guest has the same addresses, and guests cannot see each other. The
@@ -47,6 +47,33 @@ same destination. That has some effects:
   refused ports and timeouts look right in the guest.
 - TCP, UDP and DNS work. `ping` gets no reply, so do not use it to
   judge whether the network is up.
+
+## When a VPN connects
+
+The status bar says **VPN on** or **VPN off** for this Mac, or how many are on, and its tooltip names the tunnels. It
+counts tunnel interfaces with an address of their own, so an overlay network such as a mesh VPN
+is also one, and a VPN that makes no such interface is not seen.
+
+A VPN on the Mac can connect and end while a workspace runs. No restart is needed:
+
+- **Routes** apply to new connections, as those are ordinary connections of the Mac.
+- **DNS servers** come from macOS, as `scutil --dns` shows them. A name goes to the servers
+  of the longest domain that it is in, such as `corp.example`, if a VPN has servers for that domain only, and every
+  other name to the general servers. If one is silent for 2 seconds, the next one is asked.
+- **Short names** are also tried with the search domains that the VPN brought.
+
+macOS posts an event when its DNS configuration changes (`notify(3)`). The app checks for it
+every 2 seconds, which reads a word of memory. It runs `scutil` only after an event, once nothing has changed
+for 5 seconds, and at most once a minute. So a second change within a minute, such as a VPN
+that connects right after another one ended, can take that long to arrive.
+
+Limits:
+
+- DNS servers that you chose for the workspace are asked for all names, also those of a VPN.
+- Records other than addresses, such as SRV and MX, still come from the servers that the Mac
+  had when the workspace started. So do all names in a guest of `go-workspace run`.
+- A network inside the guest hides the same addresses behind a VPN. k3s uses `10.42.0.0/16`
+  and `10.43.0.0/16`.
 
 ## Choosing which local subnets work
 

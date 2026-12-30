@@ -17,6 +17,9 @@ func (w *Workspaces) MacInterfaces(ctx context.Context) ([]guest.MacInterface, e
 	return list, err
 }
 
+// VPN says whether a VPN of this Mac is connected.
+func (w *Workspaces) VPN() (guest.VPNState, error) { return guest.VPN() }
+
 // PhoneState says how the phone link of a workspace stands.
 func (w *Workspaces) PhoneState(ctx context.Context, id string) (guest.PhoneState, error) {
 	g, err := w.Guest(id)
@@ -32,8 +35,9 @@ func (w *Workspaces) PhoneState(ctx context.Context, id string) (guest.PhoneStat
 
 // --- keeping the Mac's side up to date ---
 
-// Follow looks at the interfaces of the Mac now and then, and gives each
-// running guest the new numbers when the iPhone is plugged in or out.
+// Follow looks at the network of the Mac now and then. It gives each running guest
+// the new interface when the iPhone is plugged in or out, and the new DNS servers
+// when a VPN connects or ends.
 func (w *Workspaces) Follow(ctx context.Context) {
 	for {
 		select {
@@ -48,7 +52,7 @@ func (w *Workspaces) Follow(ctx context.Context) {
 		}
 		w.mu.Unlock()
 		for _, g := range guests {
-			g.RefreshPhone(ctx)
+			g.RefreshMac(ctx)
 		}
 	}
 }

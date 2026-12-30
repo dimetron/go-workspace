@@ -15,7 +15,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"z.gfire.dev/gvx/pkg/gvx"
@@ -102,7 +101,7 @@ func Attach(cfg *gvx.Config, configs io.Reader, reports io.Writer, closed uint16
 
 	// This file cannot be read any more once gvx has locked the process down.
 	servers := nameservers()
-	h := &hooks{watch: watch, owners: &owners{watch: watch}, resolver: newResolver(watch, servers), closed: closed, network: "ip", udp: map[udpFlow]*udpOwner{}}
+	h := &hooks{watch: watch, owners: &owners{watch: watch}, resolver: &macResolver{watch, servers}, closed: closed, network: "ip", udp: map[udpFlow]*udpOwner{}}
 	cfg.Extensions = append(cfg.Extensions, h.owners)
 	if cfg.NetworkMode == gvx.NetModeNone {
 		return nil
@@ -130,24 +129,46 @@ func nameservers() []string {
 	return out
 }
 
-// newResolver asks the chosen servers in turn, or else those of the Mac,
-// whatever Go finds in its configuration.
-func newResolver(watch *netwatch.Watcher, macServers []string) lookuper {
-	var turn atomic.Uint32
-	return lookupBy(func(ctx context.Context, network, _ string) (net.Conn, error) {
-		servers := macServers
-		if chosen := watch.Servers(); len(chosen) > 0 {
-			servers = nil
-			for _, a := range chosen {
-				servers = append(servers, netip.AddrPortFrom(a, 53).String())
-			}
+// macResolver asks the servers that the user chose, or those that the Mac has now
+// for the name, or else those that it had at the start. A server that does not
+// answer is followed by the next one; "no such name" is an answer.
+type macResolver struct {
+	watch *netwatch.Watcher
+	start []string // read before the lockdown
+}
+
+// serverTimeout leaves time for a second server: a program waits for 5 s in all.
+const serverTimeout = 2 * time.Second
+
+func (r *macResolver) servers(host string) []string {
+	if chosen := r.watch.Servers(); len(chosen) > 0 {
+		var out []string
+		for _, a := range chosen {
+			out = append(out, netip.AddrPortFrom(a, 53).String())
 		}
-		if len(servers) == 0 {
-			return nil, errors.New("the Mac has no DNS server")
+		return out
+	}
+	if now := r.watch.HostDNS().For(host); len(now) > 0 {
+		return now
+	}
+	return r.start
+}
+
+func (r *macResolver) LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error) {
+	err := errors.New("the Mac has no DNS server")
+	for _, server := range r.servers(host) {
+		one, cancel := context.WithTimeout(ctx, serverTimeout)
+		var addrs []netip.Addr
+		addrs, err = lookupBy(func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, network, server)
+		}).LookupNetIP(one, network, host)
+		cancel()
+		var no *net.DNSError
+		if err == nil || errors.As(err, &no) && no.IsNotFound || ctx.Err() != nil {
+			return addrs, err
 		}
-		var d net.Dialer
-		return d.DialContext(ctx, network, servers[int(turn.Add(1)-1)%len(servers)])
-	})
+	}
+	return nil, err
 }
 
 // errForward has gvx send the question to the Mac's DNS servers unchanged.
@@ -155,6 +176,20 @@ var errForward = phonelink.ErrForward
 
 func (h *hooks) lookUp(ctx context.Context, host string) ([]netip.Addr, error) {
 	host = strings.TrimSuffix(host, ".")
+	// The guest has the search domains of its start. A short name that arrives here
+	// was in none of them, but a VPN may have brought more since.
+	if h.via == "" && !strings.Contains(host, ".") && !h.watch.Pinned(host) {
+		for _, domain := range h.watch.HostDNS().Search {
+			if addrs, err := h.find(ctx, host+"."+domain); err == nil && len(addrs) > 0 {
+				return addrs, nil
+			}
+		}
+	}
+	return h.find(ctx, host)
+}
+
+// find looks one full name up, if the rules allow it.
+func (h *hooks) find(ctx context.Context, host string) ([]netip.Addr, error) {
 	if addrs, ok := h.watch.LookUp(host); !ok {
 		return addrs, nil
 	}
