@@ -44,6 +44,13 @@ func TestLiveTools(t *testing.T) {
 	const id, state = FirstWorkspace, "/var/lib/tailscale/tailscaled.state"
 	start(id)
 	t.Log(sh(id, "claude --version; pi --version; hostname; free -m | sed -n 2p"))
+	// An upgrade replaces the pi of the image, and adds no package.
+	const upgrade = `old=$(stat -c %i /usr/local/bin/pi); zsh -c "pi upgrade" >/dev/null 2>&1 || echo failed
+		[ "$old" != "$(stat -c %i /usr/local/bin/pi)" ] || echo unchanged
+		apk info -e pi-go; which -a pi; pi --version | cut -d" " -f1`
+	if got := sh(id, upgrade); got != "/usr/local/bin/pi\npi" {
+		t.Errorf("pi upgrade: %s", got)
+	}
 	if got := sh(id, "hostname; pgrep -x tailscaled || echo idle"); got != id+".sandbox\nidle" {
 		t.Error(got)
 	}

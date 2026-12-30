@@ -6,3 +6,8 @@
 # ~/.local/bin in front and ~/go/bin (go install) at the end, once, for every zsh (also the ones that are not login shells).
 typeset -U path
 path=(~/.local/bin $path ~/go/bin)
+
+# On Alpine `pi upgrade` would add a package in /usr/bin, behind the pi of the image in the PATH.
+pi() {
+  if [[ $1 == upgrade && $EUID == 0 ]]; then INSTALL_DIR=/usr/local/bin command pi "$@"; else command pi "$@"; fi
+}

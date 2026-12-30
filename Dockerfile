@@ -44,13 +44,10 @@ RUN case $(uname -m) in \
 ADD --checksum=sha256:395759c1f7449ef4cdef305a42e820f3c766d6090d142634ebdb049f113168b6 --chmod=644 \
   https://downloads.claude.ai/keys/claude-code.rsa.pub /etc/apk/keys/
 RUN echo https://downloads.claude.ai/claude-code/apk/stable >> /etc/apk/repositories && apk add --no-cache claude-code
-# pi: https://github.com/dimetron/pi-go/releases
-RUN case $(uname -m) in \
-    aarch64) a=arm64 sum=b295db7a85d6592cdc3eef0245338f228cff925fbdae1b0b15b488e88a41a4c5 ;; \
-    x86_64) a=amd64 sum=ecc5ae37463d27834b7e4a8b02fcf8c2abd880719eb73847272ba929fad7e833 ;; esac && \
-  curl -fsSLo /tmp/pi.tar.gz https://github.com/dimetron/pi-go/releases/download/v0.6.0/pi-go_0.6.0_linux_$a.tar.gz && \
-  echo "$sum  /tmp/pi.tar.gz" | sha256sum -c - && \
-  tar -xzf /tmp/pi.tar.gz -C /usr/local/bin pi && chown root:root /usr/local/bin/pi && rm /tmp/pi.tar.gz
+# pi, the latest release, with its own install script, which checks the download.
+# `pi upgrade` runs the same script: guest/zsh/zshenv gives it the same folder.
+RUN curl -fsSLo /tmp/pi.sh https://raw.githubusercontent.com/dimetron/pi-go/main/scripts/install.sh && \
+  INSTALL_DIR=/usr/local/bin sh /tmp/pi.sh && rm /tmp/pi.sh
 
 # zsh with Oh My Zsh and Starship
 COPY guest/zsh/zshenv guest/zsh/zshrc guest/zsh/light.zsh guest/zsh/highlighting.zsh /etc/zsh/

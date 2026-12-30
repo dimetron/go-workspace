@@ -37,6 +37,12 @@ work too, after `task image` has run once; that is not tested.
 guest, because they are virtual machines without a hypervisor of their own. So a Linux runner for arm64
 makes `image.tar`, and the Mac packs the app around it.
 
+**pi comes from its own install script**, into `/usr/local/bin`. `pi upgrade` runs that script too. On
+Alpine it would add a package in `/usr/bin`, where the older pi of the image hides it, and the next
+start could not add that package again. So zsh gives an upgrade the same folder. The price: the image
+gets whichever release is the latest when it is built, and an upgrade lasts until the workspace
+stops, like all of `/usr`.
+
 **zsh with Oh My Zsh and Starship.** The settings are in `/etc/zsh` and
 `/etc/starship.toml`, because `/root` is a volume and would hide them.
 
