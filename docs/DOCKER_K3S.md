@@ -111,9 +111,9 @@ a volume of their own and survive removing Docker, k3s or both.
   with "Deny" for everything without a rule. What it downloads still needs rules.
   You can change or delete the default ones.
 - Ports of `docker run -p`, and every other port that opens in a workspace,
-  appear on **`127.0.0.1` of the Mac** if they are free there. All programs on the
-  Mac can use them, and so can other workspaces that may reach the Mac.
-  Other machines cannot.
+  appear on **all addresses of the Mac** if they are free there, also those that you give as
+  `127.0.0.1:…`. So all programs on the Mac can use them, **other machines in your network** too, and
+  other workspaces that may reach the Mac. On Windows and on a Linux server they open on `127.0.0.1` only.
 - NodePort and LoadBalancer services do not open on the Mac. Use **Forward** in
   the Containers screen.
 

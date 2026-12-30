@@ -13,7 +13,7 @@ one folder and usable offline.
 
 | Path | Size | Content |
 |---|---|---|
-| `linux/image.tar` | 174 MB | the image, all that is needed to boot |
+| `linux/image.tar` | 424 MB | the image, all that is needed to boot |
 | `linux/src/` | 11 MB | the pinned root filesystem and `go-workspace-guest` |
 | `linux/packages.txt` | | the versions of the packages in the image |
 | `linux/cache/` | varies | gvx's unpacked layers, rebuilt when missing |

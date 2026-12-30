@@ -249,6 +249,10 @@ tasks:
       # Once more with the network of the Mac, for the routes.
       - ./go-workspace run --pull=never --cache-dir linux/cache -v "$PWD/build:/t" linux/image.tar /t/inguest.test -test.run TestRoutes
 
+  screenshots:
+    desc: Take the pictures of the docs again, from the app's page with made-up data (needs Chrome)
+    cmd: go run ./cmd/screenshots app/frontend docs/images
+
   audit:
     desc: Check the base image's signature and scan the guest image for known vulnerabilities (needs grype)
     deps: [image]
