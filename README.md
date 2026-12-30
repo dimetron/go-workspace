@@ -48,7 +48,7 @@ open build/go-workspace.app
   can time out. Quitting the app stops the workspace.
 - **Snapshots**, in the workspace settings: keep the present state, go back to it,
   or duplicate the workspace. The status bar shows how many there are and what they take together.
-- **Resources:** processor, memory, and a map of who uses the disk.
+- **Resources:** processor, memory (Linux programs, gVisor, helpers and app apart), and a map of who uses the disk.
 - **The host name** in a workspace is its ID and `.sandbox`, such as `shop.sandbox`.
 - **Menu bar icon:** start, pause and stop workspaces.
 

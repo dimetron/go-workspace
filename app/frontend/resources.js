@@ -113,6 +113,43 @@ export function resources({ call, on, several, hint, element, iconButton, sure, 
   setInterval(measure, 2000);
   measure();
 
+  // drawMemory says what the memory is for. Every page counts once here.
+  const memoryKinds = {
+    linux: ["Linux programs", "What runs in the workspace"],
+    kernel: ["gVisor", "The Linux kernel of the workspace, with its file cache"],
+    workspace: ["Linux and gVisor", "Restart the workspace to see them apart"],
+    helpers: ["Go helpers", "Terminals and commands"],
+    app: ["Go app", "This app, without the web view of its window"],
+  };
+  async function drawMemory() {
+    if (document.hidden || !isShown() || $("list-memory").hidden) return;
+    let rows = [];
+    try {
+      rows = await call("MemoryUse");
+    } catch { /* the list below says what is wrong */ }
+    $("memory-table").hidden = !rows.length;
+    const line = (name, detail, r) => {
+      const tr = element("tr");
+      const head = element("th", "", name);
+      head.scope = "row";
+      if (detail) head.append(element("small", "", ` ${detail}`));
+      tr.append(head, ...[r.ram, r.compressed, r.ram + r.compressed].map((n) => element("td", "", bytes(n))));
+      return tr;
+    };
+    const names = new Map(workspaces.map((w) => [w.id, w.name]));
+    $("memory-table").tBodies[0].replaceChildren(...rows.map((r) => {
+      const [name, what] = memoryKinds[r.kind];
+      const whose = r.workspace ? names.get(r.workspace) ?? r.workspace : r.kind === "helpers" ? `${r.count} ${r.count === 1 ? "process" : "processes"}` : "";
+      const tr = line(name, whose, r);
+      tr.title = what;
+      return tr;
+    }));
+    const sum = (key) => rows.reduce((n, r) => n + r[key], 0);
+    $("memory-table").tFoot.replaceChildren(line("All", "", { ram: sum("ram"), compressed: sum("compressed") }));
+    $("memory-table").title = "Compressed memory is shown by its size before compression. Some of it can be in the swap file. Activity Monitor counts the memory of a workspace twice.";
+  }
+  setInterval(drawMemory, 5000);
+
   // --- disk ---
 
   let asking = 0;
@@ -284,6 +321,7 @@ export function resources({ call, on, several, hint, element, iconButton, sure, 
       $(t).tabIndex = t === tab ? 0 : -1;
       $(panel).hidden = t !== tab;
     }
+    if (tab === "sum-memory") drawMemory();
   }
   parts.forEach(([tab], i) => {
     $(tab).onclick = () => open(tab);
@@ -425,5 +463,5 @@ export function resources({ call, on, several, hint, element, iconButton, sure, 
     return `Created ${copy.name}. It has the data of ${w.name}, but not the WiFi adapter.`;
   });
 
-  return { show: () => { titled(); measure(); draw(); scan(); }, workspace: () => { $("snapshot-note").textContent = ""; drawSpace(); drawSnapshots(); measureSnapshots(); }, measureSnapshots, holder };
+  return { show: () => { titled(); measure(); drawMemory(); draw(); scan(); }, workspace: () => { $("snapshot-note").textContent = ""; drawSpace(); drawSnapshots(); measureSnapshots(); }, measureSnapshots, holder };
 }

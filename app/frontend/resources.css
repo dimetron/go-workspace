@@ -27,6 +27,15 @@
 .list li span { order: 2; text-align: right; font-variant-numeric: tabular-nums; }
 .list li .track { order: 1; height: 4px; }
 
+#memory-table { flex: none; width: 100%; padding: 4px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); border-spacing: 0; font-variant-numeric: tabular-nums; }
+#memory-table :is(th, td) { height: 30px; padding: 0; text-align: right; font-weight: 400; }
+#memory-table :is(th, td):first-child { text-align: left; }
+#memory-table :is(td, thead th:not(:first-child)) { width: 110px; }
+#memory-table thead th, #memory-table small { color: var(--dim); }
+#memory-table small { margin-left: 6px; }
+#memory-table :is(tbody, tfoot) :is(th, td) { border-top: 1px solid var(--line); }
+#memory-table tfoot :is(th, td) { font-weight: 600; }
+
 #disk { flex: 1; min-height: 0; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 250px; gap: 8px 16px; }
 #disk > .head, #disk-progress { grid-column: 1 / -1; }
 #disk-progress { margin: 0; }

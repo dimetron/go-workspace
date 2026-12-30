@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"sync/atomic"
 	"time"
+	"unsafe"
 )
 
 // The app tells each helper where to offer its profiles, and which port of the
@@ -45,7 +46,32 @@ func Handler() *http.ServeMux {
 	mux.HandleFunc("GET /debug/pprof/profile", pprof.Profile)
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
+	mux.HandleFunc("GET /debug/heap-address", func(rw http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(rw, "%d", uintptr(unsafe.Pointer(inHeap)))
+	})
 	return mux
+}
+
+// inHeap is an object in the Go heap, which stays there.
+var inHeap = new([64]byte)
+
+// HeapAddress asks the helper at socket for an address in its Go heap, by
+// which the app tells the heap from the memory of the Linux programs.
+func HeapAddress(socket string) (uint64, error) {
+	c := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "unix", socket)
+	}}}
+	r, err := c.Get("http://helper/debug/heap-address")
+	if err != nil {
+		return 0, err
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("the helper answers %s", r.Status)
+	}
+	var n uint64
+	_, err = fmt.Fscan(r.Body, &n)
+	return n, err
 }
 
 // OfferOnSocket serves the profiles of a helper on the socket that the app

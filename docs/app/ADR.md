@@ -146,6 +146,11 @@ of 1.6 GB raised it by 3.2 GB, the Mac's use by about 1.6 GB. So Resources adds 
 the dirty and compressed pages of the regions (`proc_pidinfo`) and shows less than Activity
 Monitor. This is only for processes above 256 MB, at most every 10 seconds.
 
+**A table splits that memory** into Linux programs, gVisor, helpers and the app. gvx maps the memory
+of the programs in pieces of 1 GB, which macOS puts above `0x7000000000`. The Go heap can be there
+too, so the helper tells an address in its heap (`/debug/heap-address`). Compressed pages count by their
+size before compression, and can be in the swap file: macOS does not tell which.
+
 **The kernel of a guest collects garbage at 25%, not at Go's 100%.** gvx keeps the files of all
 running programs in the Go heap: 2.7 GB of 3.0 GB with a cluster, which could grow to 6 GB
 before a collection. With the same load, 10 times a mapped file of 300 MB, the heap took 489 MB instead of

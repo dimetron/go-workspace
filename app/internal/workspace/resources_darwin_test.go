@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -38,6 +39,34 @@ func TestRegionMemory(t *testing.T) {
 	if before == 0 || untouched-before > size/4 || after-before < size || after-before > size*5/4 {
 		t.Errorf("%d MB, untouched %d MB, used %d MB", before>>20, untouched>>20, after>>20)
 	}
+}
+
+// TestPagesOf uses memory of this test as if it were that of Linux programs.
+func TestPagesOf(t *testing.T) {
+	const used = 32 << 20
+	pid, object := int32(os.Getpid()), new([64]byte)
+	heap := uint64(uintptr(unsafe.Pointer(object)))
+	linux, rest, ok := pagesOf(pid, heap)
+	b, err := unix.Mmap(-1, 0, 1<<30, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_ANON|unix.MAP_SHARED)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Munmap(b)
+	for i := 0; i < used; i += 4096 {
+		b[i] = 1
+	}
+	linux2, rest2, _ := pagesOf(pid, heap)
+	sum := func(p pageUse) int64 { return p.RAM + p.Compressed }
+	if more := sum(linux2) - sum(linux); !ok || sum(rest) == 0 || more < used || more > used*5/4 || sum(rest2)-sum(rest) > used/4 {
+		t.Errorf("%t: %+v %+v, then %+v %+v", ok, linux, rest, linux2, rest2)
+	}
+	if linux, all, _ := pagesOf(pid, 0); linux != (pageUse{}) || sum(all) < sum(linux2) {
+		t.Errorf("without an address: %+v %+v", linux, all)
+	}
+	if _, _, ok := pagesOf(1<<30, 0); ok {
+		t.Error("a process that does not exist has memory")
+	}
+	runtime.KeepAlive(object)
 }
 
 // TestMemoryOf keeps the footprint of small processes and the last count of a

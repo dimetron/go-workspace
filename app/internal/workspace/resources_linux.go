@@ -48,6 +48,9 @@ func field(file, name string) int64 {
 // regionMemory returns 0: what processUse tells is right already.
 func regionMemory(int32) int64 { return 0 }
 
+// pagesOf is for macOS only.
+func pagesOf(int32, uint64) (linux, rest pageUse, ok bool) { return }
+
 // children lists the processes that pid has started.
 func children(pid int) ([]int32, error) {
 	tasks, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))

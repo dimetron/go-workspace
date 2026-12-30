@@ -72,12 +72,38 @@ func TestLiveMemory(t *testing.T) {
 		t.Errorf("%s ended processes are left", n)
 	}
 
+	split := func() (linux, kernel int64) {
+		t.Helper()
+		rows, err := w.MemoryUse()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			switch r.Kind {
+			case "linux":
+				linux = (r.RAM + r.Compressed) >> 20
+			case "kernel":
+				kernel = (r.RAM + r.Compressed) >> 20
+			}
+		}
+		if linux == 0 || kernel == 0 {
+			t.Fatalf("not split: %+v", rows)
+		}
+		return linux, kernel
+	}
+
+	linux, kernel := split()
 	idle := memory()
 	run("head -c 800M /dev/urandom >/dev/shm/x")
 	full := memory()
 	if full-idle < 750 || full-idle > 1100 {
 		t.Errorf("800 MB in the workspace show as %d MB", full-idle)
 	}
+	linux2, kernel2 := split()
+	if more := linux2 - linux; more < 750 || more > 900 || kernel2-kernel > 100 {
+		t.Errorf("800 MB of a program: Linux from %d to %d MB, gVisor from %d to %d MB", linux, linux2, kernel, kernel2)
+	}
+	t.Logf("Linux from %d to %d MB, gVisor from %d to %d MB", linux, linux2, kernel, kernel2)
 	run("rm /dev/shm/x")
 	time.Sleep(recount + time.Second)
 	after := memory()

@@ -22,6 +22,9 @@ func TestServe(t *testing.T) {
 	if err := OfferOnSocket(); err != nil {
 		t.Fatal(err)
 	}
+	if n, err := HeapAddress(helper); err != nil || n == 0 {
+		t.Errorf("heap address: %x %v", n, err)
+	}
 	l, err := Serve("127.0.0.1:0", func(id string) (string, error) {
 		if id != "main" {
 			return "", errors.New("does not run")

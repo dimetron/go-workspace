@@ -72,20 +72,50 @@ var libproc = sync.OnceValues(func() (f struct {
 // regionMemory adds up the pages of a process that hold data of its own, in
 // memory or compressed. It returns 0 when they cannot be read.
 func regionMemory(pid int32) int64 {
+	var pages int64
+	eachRegion(pid, func(r *regionInfo) { pages += int64(r.dirtied) + int64(r.swapped) })
+	return pages * int64(os.Getpagesize())
+}
+
+// eachRegion calls f for the regions of a process, and reports whether there
+// were any that can be read.
+func eachRegion(pid int32, f func(*regionInfo)) bool {
 	lib, err := libproc()
 	if err != nil {
-		return 0
+		return false
 	}
 	const pidRegionInfo = 7
-	var pages, address uint64
+	var address uint64
 	for {
 		var r regionInfo
 		if lib.pidinfo(pid, pidRegionInfo, address, unsafe.Pointer(&r), int32(unsafe.Sizeof(r))) <= 0 || r.address+r.size <= address {
-			return int64(pages) * int64(os.Getpagesize())
+			return address > 0
 		}
-		pages += uint64(r.dirtied) + uint64(r.swapped)
+		f(&r)
 		address = r.address + r.size
 	}
+}
+
+// pagesOf splits the pages of a process into those of Linux programs and the
+// rest. gvx maps the memory of the programs in pieces of 1 GB, which macOS puts
+// above largeMappings, and so can the Go heap be. heap is an address in the
+// latter; 0 leaves everything in rest.
+func pagesOf(pid int32, heap uint64) (linux, rest pageUse, ok bool) {
+	const (
+		largeMappings = 0x70_0000_0000
+		heapReach     = 64 << 30 // more than a heap takes
+	)
+	page := int64(os.Getpagesize())
+	ok = eachRegion(pid, func(r *regionInfo) {
+		use := pageUse{int64(r.dirtied) * page, int64(r.swapped) * page}
+		inHeap := r.address+heapReach > heap && r.address < heap+heapReach
+		if heap != 0 && r.address >= largeMappings && !inHeap {
+			linux.add(use)
+		} else {
+			rest.add(use)
+		}
+	})
+	return linux, rest, ok
 }
 
 // children lists the processes that pid has started.
