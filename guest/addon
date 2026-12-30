@@ -422,8 +422,16 @@ save_packages() {
     cat "$base.missing" 2>/dev/null; } | sort -u >"$saved.new"
   mv "$saved.new" "$saved"
 }
+# A Claude Code that was installed while the image was Alpine is built for musl and
+# cannot start here, yet comes first in PATH. Without its link the image's own runs.
+drop_musl_claude() {
+  local own=/root/.local/bin/claude
+  [ -L $own ] && [ -f $own ] && ! compgen -G '/lib/ld-musl-*' >/dev/null && grep -aq /ld-musl- < <(head -c 4096 $own) || return 0
+  rm -f $own && echo "addon: your own Claude Code was built for musl, the image's one takes its place" >&2
+}
 restore_packages() {
   chmod 700 /root # it is a volume
+  drop_musl_claude
   [ ! -f "$base" ] || return 0
   cp /etc/apk/world "$base.new"
   local list=() p

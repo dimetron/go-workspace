@@ -27,23 +27,29 @@ openssh-client    # ssh and scp, also for git
 openssl           # TLS client, certificate and cipher inspection
 socat             # relays between arbitrary sockets, pipes and ttys
 starship          # the prompt
-tailscale         # joins your tailnet: tailscale up; the login is kept
+tailscale=1.104.7-r1 # joins your tailnet: tailscale up; the login is kept. 1.106 wants /sys/class/net/*/queues, which gvx lacks
 tcpdump           # packet capture
 tshark            # tshark/dumpcap/mergecap: the Wireshark CLI tools
 zsh               # zsh shell
 zstd              # compression and decompression of captures and blobs
 # Alpine's busybox and base have these, Wolfi's do not.
 apk-tools
+busybox-full      # telnet and more
 ca-certificates-bundle
 findutils
 gawk
 grep
 kmod
 mount
+openssh-keygen    # also signs commits
+openssh-keyscan
+perl
+posix-libc-utils  # getent
 procps
 sed
 shadow
 tzdata
 umount
 util-linux
+util-linux-misc   # unshare, fdisk
 xz
