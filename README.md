@@ -115,3 +115,15 @@ your tools to either, then run `task app`.
   proposed upstream.
 
 go-workspace is not a product of, or endorsed by, any of the companies and projects named here.
+
+---
+
+> ॐ असतो मा सद्गमय ।<br>
+> तमसो मा ज्योतिर्गमय ।<br>
+> मृत्योर्मा अमृतं गमय ।<br>
+> ॐ शान्तिः शान्तिः शान्तिः ॥
+>
+> *Om Asato Mā Sadgamaya<br>
+> Tamaso Mā Jyotirgamaya<br>
+> Mṛtyormā Amṛtaṃ Gamaya<br>
+> Om Śāntiḥ Śāntiḥ Śāntiḥ*
