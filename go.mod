@@ -28,4 +28,4 @@ require (
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
-replace z.gfire.dev/gvx => github.com/dimetron/gvx v0.0.0-20261230183314-f284b9c5a26a
+replace z.gfire.dev/gvx => github.com/dimetron/gvx v0.0.0-20261231015005-698ab61ada9e
