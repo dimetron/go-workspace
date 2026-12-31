@@ -29,4 +29,4 @@ require (
 
 replace go-workspace => ../
 
-replace z.gfire.dev/gvx => github.com/dimetron/gvx v0.0.0-20261231015005-698ab61ada9e
+replace z.gfire.dev/gvx => github.com/dimetron/gvx v0.0.0-20261231023314-60f3ae8ed4f6
