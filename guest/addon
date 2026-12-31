@@ -353,7 +353,7 @@ keep_agents() {
   local saved
   saved=$(cat $agents_saved 2>/dev/null) || return 0
   # From here on files change, and a crash must not find the note.
-  rm -f $agents_saved && sync || return 0
+  rm -f $agents_saved && sync -f "${agents_saved%/*}" || return 0
   [ -n "$saved" ] && [ "$saved" = "$(agents_boot)" ] || return 0
   # atelet deletes these too: they belong to sandboxes that are gone.
   { [ ! -d $agents/actors ] || find $agents/actors -mindepth 2 -maxdepth 2 -name bundles -exec rm -rf {} +; } &&
@@ -365,7 +365,8 @@ keep_agents() {
 # this run, the ID is an old one, and nobody knows how complete the files are.
 save_agents() {
   mountpoint -q $agents && [ "$(agents_boot)" = "$(boot_id)" ] || return 0
-  sync && boot_id >$agents_saved && sync
+  # Both are on the volume of k3s. A sync of everything takes longer.
+  sync -f $agents && boot_id >$agents_saved && sync -f $agents_saved
 }
 
 stop() {
@@ -385,9 +386,14 @@ stop() {
 }
 # halt lets the programs in containers finish, such as a database that writes its
 # data. k3s goes too, or it would start them again.
-contained() { grep -lE '/(kubepods|docker)/' /proc/[0-9]*/cgroup 2>/dev/null | cut -d/ -f3; }
+# A zombie does not count, as in alive. One grep looks at all processes: the app
+# gives halt little time, and there can be hundreds of them.
+contained() {
+  grep -lE '/(kubepods|docker)/' /proc/[0-9]*/cgroup 2>/dev/null | sed 's/cgroup$/status/' |
+    xargs -r grep -lsE '^State:[[:space:]]*[^Z[:space:]]' | cut -d/ -f3
+}
 halt() {
-  local i p
+  local i
   [ -n "$(contained)" ] || { save_agents; return 0; }
   pkill -TERM -x "k3s-server|dockerd"
   pkill -INT -x postgres # with TERM it waits for its clients to leave
@@ -403,7 +409,7 @@ halt() {
   local left
   pkill -KILL -x k3s-server # it would start them again
   for ((i = 0; i < 10; i++)); do
-    left=$(for p in $(contained); do ! alive "$p" || echo "$p"; done)
+    left=$(contained)
     [ -n "$left" ] || { save_agents; return 0; }
     # shellcheck disable=SC2086
     kill -KILL $left 2>/dev/null
