@@ -25,9 +25,9 @@ import (
 )
 
 const (
-	bootTimeout  = 3 * time.Minute // the first start on a slow computer unpacks the image
-	stopTimeout  = 5 * time.Second
-	haltTimeout  = 12 * time.Second
+	bootTimeout  = 3 * time.Minute  // the first start on a slow computer unpacks the image
+	stopTimeout  = 15 * time.Second // the guest writes its files to the volumes
+	haltTimeout  = 20 * time.Second
 	pauseTimeout = 15 * time.Second
 	proxyTimeout = 10 * time.Second
 )
@@ -529,7 +529,10 @@ func (g *Guest) lifecycle(p *Process, command string) error {
 func (g *Guest) halt(p *Process) {
 	ctx, cancel := context.WithTimeout(context.Background(), haltTimeout)
 	defer cancel()
-	g.Command(ctx, p, "addon", "halt").Run() // without it, they end with the guest
+	// Without it, they end with the guest, and agents download their images again.
+	if err := g.Command(ctx, p, "addon", "halt").Run(); err != nil {
+		p.log.Note("the containers did not end in %s: %v", haltTimeout, err)
+	}
 }
 
 func (p *Process) end() {
