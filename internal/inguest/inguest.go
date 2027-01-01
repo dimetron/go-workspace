@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"go-workspace/internal/addons"
+	"go-workspace/internal/tabs"
 )
 
 const usage = `usage: go-workspace-guest COMMAND
@@ -23,17 +24,26 @@ const usage = `usage: go-workspace-guest COMMAND
   agent SOCKET
           offer the SSH agent of the Mac on a Unix socket; the app is at the
           other end of the input and output
+  browser COMMAND...
+          use tabs of the app's window, for the command browser
   phone   route addresses through phone0, the link to the phone, until the
           input ends; reads one JSON plan on each line
   proxy SOCKET
           serve a SOCKS5 proxy on a Unix socket, for browser tabs and ports
+  tabs SOCKET
+          take the requests of the command browser on a Unix socket; the app
+          is at the other end of the input and output
 `
 
 // Main runs one command and returns the exit code.
 func Main(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	wants := map[string]int{"addons": 1, "agent": 1, "phone": 0, "proxy": 1, "help": 0}
+	if len(args) > 0 && args[0] == "browser" {
+		dir, _ := os.Getwd()
+		return browse(ctx, tabs.Socket, dir, args[1:], stdout, stderr)
+	}
+	wants := map[string]int{"addons": 1, "agent": 1, "phone": 0, "proxy": 1, "tabs": 1, "help": 0}
 	if len(args) > 0 {
 		if n, known := wants[args[0]]; !known || len(args) != 1+n {
 			args = nil
@@ -53,6 +63,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		err = phoneRoutes(ctx, os.Stdin, stdout)
 	case "proxy":
 		err = proxy(ctx, args[1], stdout)
+	case "tabs":
+		err = offerTabs(ctx, args[1])
 	case "help":
 		fmt.Fprint(stdout, usage)
 	}

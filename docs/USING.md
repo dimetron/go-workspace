@@ -40,6 +40,12 @@ made-up projects and figures.
 - **Tabs:** + opens a shell (⌘T) or a browser (⌘B). Each project has its own. ⌘W
   closes the tab. In a browser, ⌘R reloads the page, and − and + in its bar (⌘−, ⌘+,
   ⌘0) change its size.
+- **Browser tabs for agents:** programs in a workspace can open pages and read them, with the command
+  `browser`: `browser open localhost:3000` prints the number of the tab, and then `browser go 3 ADDRESS` goes
+  to another page, `browser text 3` and `browser html 3` print it as it is after its scripts ran, and `browser
+  list` and `browser close 3` do what they say. Such a tab opens behind the one in use and says
+  "Workspace can read this". Programs cannot use the tabs that you open, nor what you are signed in to there.
+  But what you sign in to in one of theirs, they can read. It needs the app on a Mac.
 - **The shell** is zsh with Oh My Zsh, Starship, completions (Tab) and suggestions
   (the right arrow key takes one). Your own `~/.zshrc` and `~/.config/starship.toml` in the
   workspace come after our settings.

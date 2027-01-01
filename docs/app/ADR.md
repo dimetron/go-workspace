@@ -90,6 +90,22 @@ SOCKS proxy on a random port of `127.0.0.1`, with a random password, that leads
 to a proxy in the guest. That one follows the sandbox's network setting and routes. Each
 workspace has its own proxy and cookies.
 
+**Programs in a workspace use browser tabs of their own** (2027-01-01), with the command `browser`, so that an
+agent sees a page as it is after its scripts ran. A browser in the image would be large and nobody would see what
+it does. What a program can do is open web addresses, and read and close tabs that it opened:
+
+- These tabs share cookies with each other, but not with those of the user, which a program cannot reach. Otherwise
+  each agent could read whatever the user is signed in to.
+- They show no files. In other tabs `file:` is the Mac, and files of the Mac are not for the workspace.
+- The network is that of every browser tab, so rules for hosts and Access hold. But rules for programs see the proxy
+  and not the one that asked: a program that may not reach a host can read it with `browser`, unless the rule is for the host or
+  for "Browser tabs".
+- A workspace has at most 10 of them, and each opens behind the tab in use, so that it takes no keys from the user.
+- It is always on: pages that an agent chooses run in WebKit's own sandbox, as those do that the user opens.
+
+The requests go through the pipes of `go-workspace-guest tabs`, like those of the SSH agent, so the Mac needs no port
+and no socket. A server without a window does not start it, and on Windows pages are in Edge, which the app cannot read.
+
 **No USB WiFi adapter any more** (2026-12-30). The app began as a way to use an adapter that macOS
 has no driver for, with a driver of its own in the guest. The network of the Mac and the iPhone
 are enough, so the driver, the USB proxy, the WiFi screen and the saved passwords are gone, about

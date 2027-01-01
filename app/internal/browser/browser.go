@@ -31,15 +31,22 @@ type Browser struct {
 	Remotes    *remote.Remotes
 	Projects   *project.Projects
 	Window     func() unsafe.Pointer // the NSWindow
+	Emit       func(event string, data any)
+
+	wishing sync.Mutex // guards the two below
+	wished  int
+	wishes  map[int]*wish // by number
 
 	// The fields below belong to the main thread.
 	views    map[int]objc.ID
 	failures map[objc.ID]string
 	placed   map[int]int        // the number of the last Place of each tab
 	loads    map[objc.ID]int    // how many pages each tab has shown
+	wanted   map[objc.ID]int    // what loads will be when the last address that was asked for is there
 	places   map[objc.ID]string // the workspace of each tab, or the Mac itself
 	folders  map[objc.ID]folder // the files that a tab may show
 	stores   map[string]objc.ID // cookies and proxy of each workspace
+	agents   map[int]string     // the workspace of each tab that its programs may use
 	delegate objc.ID
 	asked    map[objc.ID]context.CancelFunc // the files that are being read
 }
@@ -59,6 +66,10 @@ func (b *Browser) Reset() error {
 
 // Open creates tab id in a workspace and loads address in it.
 func (b *Browser) Open(workspace string, id int, address string) error {
+	return b.open(workspace, id, address, false)
+}
+
+func (b *Browser) open(workspace string, id int, address string, agent bool) error {
 	if err := b.reach(workspace, address); err != nil {
 		return err
 	}
@@ -69,11 +80,14 @@ func (b *Browser) Open(workspace string, id int, address string) error {
 				return
 			}
 			var view objc.ID
-			if view, err = b.newView(workspace); err != nil {
+			if view, err = b.newView(workspace, agent); err != nil {
 				return
 			}
 			b.views[id] = view
 			b.places[view] = workspace
+			if agent {
+				b.agents[id] = workspace
+			}
 			view.Send(cocoa.Sel("setHidden:"), true)
 			objc.ID(b.Window()).Send(cocoa.Sel("contentView")).Send(cocoa.Sel("addSubview:"), view)
 		})
@@ -115,7 +129,9 @@ func (b *Browser) load(id int, address string) error {
 		return errNoTab
 	}
 	var err error
-	if place, path, ok := fileAddress(b.places[view], address); ok {
+	if place, path, ok := fileAddress(b.places[view], address); ok && b.agents[id] != "" {
+		return errors.New("programs in the workspace can read this tab, so it shows no files; open a tab of your own")
+	} else if ok {
 		address = b.show(view, place, path)
 	} else if b.places[view] == macshell.Place {
 		return errors.New("a tab next to the terminals of a Mac shows only its files; open web pages in one of a workspace")
@@ -129,6 +145,7 @@ func (b *Browser) load(id int, address string) error {
 			return
 		}
 		delete(b.failures, view)
+		b.wanted[view] = b.loads[view] + 1
 		view.Send(cocoa.Sel("loadRequest:"), cocoa.Class("NSURLRequest").Send(cocoa.Sel("requestWithURL:"), u))
 	})
 	return err
@@ -166,7 +183,9 @@ func (b *Browser) Place(id, turn int, x, y, width, height float64, visible bool)
 			return
 		}
 		b.placed[id] = turn
-		view.Send(cocoa.Sel("setFrame:"), rect{x, y, width, height})
+		if visible { // else a page that a program reads would have no width
+			view.Send(cocoa.Sel("setFrame:"), rect{x, y, width, height})
+		}
 		view.Send(cocoa.Sel("setHidden:"), !visible)
 	})
 }
@@ -198,9 +217,11 @@ func (b *Browser) Close(id int) error {
 
 func (b *Browser) drop(id int, view objc.ID) {
 	delete(b.views, id)
+	delete(b.agents, id)
 	delete(b.failures, view)
 	delete(b.placed, id)
 	delete(b.loads, view)
+	delete(b.wanted, view)
 	delete(b.places, view)
 	delete(b.folders, view)
 	view.Send(cocoa.Sel("stopLoading"))
@@ -222,20 +243,25 @@ func (b *Browser) with(id int, f func(view objc.ID)) error {
 type rect struct{ X, Y, Width, Height float64 }
 
 // newView creates a web view that loads from the network of a workspace. The
-// views of a workspace share cookies, until the app ends.
-func (b *Browser) newView(workspace string) (objc.ID, error) {
+// views of a workspace share cookies, until the app ends. Those that its programs
+// can read share others.
+func (b *Browser) newView(workspace string, agent bool) (objc.ID, error) {
 	if b.delegate == 0 {
 		if err := b.prepare(); err != nil {
 			return 0, err
 		}
 	}
-	store := b.stores[workspace]
+	key := workspace
+	if agent {
+		key += " programs" // no ID has a space
+	}
+	store := b.stores[key]
 	if store == 0 {
 		var err error
 		if store, err = b.newStore(workspace); err != nil {
 			return 0, err
 		}
-		b.stores[workspace] = store
+		b.stores[key] = store
 	}
 	config := cocoa.Class("WKWebViewConfiguration").Send(cocoa.Sel("new"))
 	defer config.Send(cocoa.Sel("release"))
@@ -243,7 +269,7 @@ func (b *Browser) newView(workspace string) (objc.ID, error) {
 	config.Send(cocoa.Sel("setURLSchemeHandler:forURLScheme:"), b.delegate, cocoa.NsString(fileScheme))
 	// Inspect Element in the menu of a right click.
 	config.Send(cocoa.Sel("preferences")).Send(cocoa.Sel("setValue:forKey:"), cocoa.Class("NSNumber").Send(cocoa.Sel("numberWithBool:"), true), cocoa.NsString("developerExtrasEnabled"))
-	view := cocoa.Class("WKWebView").Send(cocoa.Sel("alloc")).Send(cocoa.Sel("initWithFrame:configuration:"), rect{0, 0, 800, 600}, config)
+	view := cocoa.Class("WKWebView").Send(cocoa.Sel("alloc")).Send(cocoa.Sel("initWithFrame:configuration:"), rect{0, 0, 1200, 800}, config)
 	view.Send(cocoa.Sel("setUIDelegate:"), b.delegate)
 	view.Send(cocoa.Sel("setNavigationDelegate:"), b.delegate)
 	view.Send(cocoa.Sel("setAllowsBackForwardNavigationGestures:"), true)
@@ -318,7 +344,7 @@ func (b *Browser) prepare() error {
 	}
 	b.delegate = objc.ID(delegate).Send(cocoa.Sel("new"))
 	b.stores, b.views, b.failures, b.placed = map[string]objc.ID{}, map[int]objc.ID{}, map[objc.ID]string{}, map[int]int{}
-	b.loads = map[objc.ID]int{}
+	b.loads, b.wanted, b.agents = map[objc.ID]int{}, map[objc.ID]int{}, map[int]string{}
 	b.places, b.folders, b.asked = map[objc.ID]string{}, map[objc.ID]folder{}, map[objc.ID]context.CancelFunc{}
 	return nil
 }

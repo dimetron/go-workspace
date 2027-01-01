@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"errors"
 	"net"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"go-workspace/app/internal/project"
 	"go-workspace/app/internal/remote"
 	"go-workspace/app/internal/workspace"
+	"go-workspace/internal/tabs"
 )
 
 // Browser opens web pages in Edge. Each workspace has windows of its own, with
@@ -25,6 +27,7 @@ type Browser struct {
 	Remotes    *remote.Remotes
 	Projects   *project.Projects
 	Window     func() unsafe.Pointer
+	Emit       func(event string, data any)
 
 	mu       sync.Mutex
 	tabs     map[int]*tab
@@ -152,6 +155,13 @@ func (b *Browser) Close(id int) error {
 	delete(b.tabs, id)
 	return nil
 }
+
+// Answer refuses what a program in a workspace asks for: pages in Edge cannot be read.
+func (b *Browser) Answer(context.Context, string, tabs.Request) tabs.Answer {
+	return tabs.Answer{Error: "programs can use browser tabs only if the workspace runs on a Mac"}
+}
+
+func (b *Browser) OpenWish(int, int) error { return errNoTab }
 
 var errInEdge = errors.New("use the menu of Edge for this")
 
