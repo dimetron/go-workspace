@@ -195,7 +195,7 @@ func (b *Browser) loaded(ctx context.Context, id int) (a tabs.Answer, err error)
 		}
 		select {
 		case <-ctx.Done():
-			return a, errors.New("the page still loads; what is there can be read already")
+			return a, errors.New("the page still loads; read it later with text or html")
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
@@ -221,8 +221,12 @@ func (b *Browser) content(ctx context.Context, id int, what string) (a tabs.Answ
 return JSON.stringify({ url: location.href, text: all.slice(0, max).toWellFormed(), cut: all.length > max });`, what, maxContent)
 	trouble := ""
 	err = b.with(id, func(view objc.ID) {
-		if trouble = b.failures[view]; trouble != "" {
-			return // the page that WebKit still has is an older one
+		// Until the new page comes, and if it fails, WebKit still has the one before.
+		if trouble = b.failures[view]; trouble == "" && b.loads[view] < b.wanted[view] && objc.Send[bool](view, cocoa.Sel("isLoading")) {
+			trouble = "the page is not there yet; try again"
+		}
+		if trouble != "" {
+			return
 		}
 		view.Send(cocoa.Sel("callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:"),
 			cocoa.NsString(script), objc.ID(0), objc.ID(0), ourWorld(), done)

@@ -42,6 +42,7 @@ type Browser struct {
 	failures map[objc.ID]string
 	placed   map[int]int        // the number of the last Place of each tab
 	loads    map[objc.ID]int    // how many pages each tab has shown
+	wanted   map[objc.ID]int    // what loads will be when the last address that was asked for is there
 	places   map[objc.ID]string // the workspace of each tab, or the Mac itself
 	folders  map[objc.ID]folder // the files that a tab may show
 	stores   map[string]objc.ID // cookies and proxy of each workspace
@@ -144,6 +145,7 @@ func (b *Browser) load(id int, address string) error {
 			return
 		}
 		delete(b.failures, view)
+		b.wanted[view] = b.loads[view] + 1
 		view.Send(cocoa.Sel("loadRequest:"), cocoa.Class("NSURLRequest").Send(cocoa.Sel("requestWithURL:"), u))
 	})
 	return err
@@ -219,6 +221,7 @@ func (b *Browser) drop(id int, view objc.ID) {
 	delete(b.failures, view)
 	delete(b.placed, id)
 	delete(b.loads, view)
+	delete(b.wanted, view)
 	delete(b.places, view)
 	delete(b.folders, view)
 	view.Send(cocoa.Sel("stopLoading"))
@@ -341,7 +344,7 @@ func (b *Browser) prepare() error {
 	}
 	b.delegate = objc.ID(delegate).Send(cocoa.Sel("new"))
 	b.stores, b.views, b.failures, b.placed = map[string]objc.ID{}, map[int]objc.ID{}, map[objc.ID]string{}, map[int]int{}
-	b.loads, b.agents = map[objc.ID]int{}, map[int]string{}
+	b.loads, b.wanted, b.agents = map[objc.ID]int{}, map[objc.ID]int{}, map[int]string{}
 	b.places, b.folders, b.asked = map[objc.ID]string{}, map[objc.ID]folder{}, map[objc.ID]context.CancelFunc{}
 	return nil
 }
