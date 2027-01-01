@@ -22,6 +22,7 @@ import (
 
 	"go-workspace/app/internal/applog"
 	"go-workspace/internal/profile"
+	"go-workspace/internal/tabs"
 )
 
 const (
@@ -59,6 +60,7 @@ type Config struct {
 	Shares         func() []Share                                                    // the folders of the Mac to mount
 	Access         func(service string) bool                                         // whether the user allows it; nil allows all
 	Need           func(ctx context.Context, sources []string, project string) error // shares what a container needs
+	Tabs           func(ctx context.Context, r tabs.Request) tabs.Answer             // does what a program asks of the window; nil without one
 }
 
 // New returns a guest that is not running, with the networks of n.
@@ -433,6 +435,7 @@ func (g *Guest) start(s Settings) error {
 			g.set(Status{State: "running"}, p)
 			g.syncRouter()
 			go g.keepForwards(p)
+			go g.offerTabs(p)
 			return nil
 		}
 		select {

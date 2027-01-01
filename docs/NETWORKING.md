@@ -149,6 +149,9 @@ The Mac's own network is not involved, also not for DNS. The proxy in the guest 
 browser tab or forwarded port. `localhost`, and any name under it such as `shop.localhost`, is the
 workspace, except for the port of a forward, which leads to the cluster as it does on the Mac.
 
+Tabs that programs open with the command `browser` go the same way. In Traffic and the rules they are "Browser tabs" too, not
+the program that asked ([why it matters](app/ADR.md)).
+
 ## Other programs through a workspace
 
 Programs of this computer can use the network of a workspace, here or on another computer, with

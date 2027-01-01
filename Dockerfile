@@ -89,6 +89,7 @@ RUN sed -i "/^root:/s#:[^:]*\$#:/bin/zsh#" /etc/passwd && grep -q "^root:.*/bin/
 COPY guest/profile.sh /etc/profile.d/shell.sh
 COPY --chmod=755 guest/addon /usr/local/bin/addon
 COPY --chmod=755 guest/tailscale /usr/local/bin/tailscale
+COPY --chmod=755 guest/browser /usr/local/bin/browser
 COPY --chmod=755 guest/apk-hook /etc/apk/commit_hooks.d/go-workspace
 COPY --chmod=755 linux/src/go-workspace-guest /usr/local/bin/go-workspace-guest
 

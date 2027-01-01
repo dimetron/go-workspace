@@ -1,0 +1,3 @@
+#!/bin/sh
+# Uses tabs of the app's window.
+exec /usr/local/bin/go-workspace-guest browser "$@"

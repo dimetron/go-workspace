@@ -211,6 +211,9 @@ flowchart LR
   app <-->|only for @mac| ms["macshell: a shell of the Mac"]
 ```
 
+The command `browser` in a workspace asks `go-workspace-guest tabs`, whose pipes lead to the app (`internal/tabs`).
+`Browser.Answer` has the page make the tab, and reads only tabs that were made this way.
+
 A tab loads from the network of the workspace and never from the Mac's, DNS included. It is a web view
 apart from the app's page, and has none of the app's functions.
 
@@ -263,6 +266,8 @@ menu bar and all linked apps alike. All folders are in [app/LAYOUT.md](app/LAYOU
 - **The window to the Mac.** Terminal below a Mac opens shells of the user, without isolation. The
   app's own page can ask for one, and another computer as said above.
 - **Web pages to the app.** Browser tabs cannot call the app, and reach only the guest's network.
+- **Guest to browser tabs.** Programs can open web pages in the window, and read those tabs but no others. See
+  [app/ADR.md](app/ADR.md).
 
 What separates containers, workspaces and the Mac is in [DOCKER_K3S.md](DOCKER_K3S.md).
 

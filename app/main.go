@@ -71,6 +71,7 @@ func main() {
 	}
 	var window *application.WebviewWindow
 	browser := &browser.Browser{Workspaces: workspaces, Remotes: remotes, Projects: projects, Window: func() unsafe.Pointer { return window.NativeWindow() }}
+	workspaces.Tabs = browser.Answer
 	app := application.New(application.Options{
 		Name:        "go-workspace",
 		Description: "Linux workspaces with projects and containers",
@@ -117,7 +118,7 @@ func main() {
 	})
 	updateMenu := addMenuBarIcon(app, workspaces, window)
 	remotes.Emit = func(event string, data any) { app.Event.Emit(event, data) }
-	links.Emit = remotes.Emit
+	links.Emit, browser.Emit = remotes.Emit, remotes.Emit
 	workspaces.Emit = func(event string, data any) {
 		app.Event.Emit(event, data)
 		links.Publish(event, data)

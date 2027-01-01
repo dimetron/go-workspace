@@ -21,6 +21,7 @@ import (
 
 	"go-workspace/app/internal/guest"
 	"go-workspace/app/internal/hostdefault"
+	"go-workspace/internal/tabs"
 )
 
 // Workspace is one sandbox: a guest of its own, with its own projects, Docker,
@@ -112,6 +113,8 @@ type Workspaces struct {
 	Ask    func(workspace, folder string) bool      // may a container use a folder of the Mac?
 	Choose func() (string, error)                   // a folder of the Mac, or "" for none
 	Save   func(title, name string) (string, error) // where to save a file, or "" for nowhere
+	// Tabs does what a program in a workspace asks of the window. It is nil without one.
+	Tabs func(ctx context.Context, workspace string, r tabs.Request) tabs.Answer
 }
 
 const (
@@ -259,6 +262,10 @@ func (w *Workspaces) Guest(id string) (*guest.Guest, error) {
 		if err != nil {
 			return nil, err
 		}
+		var browse func(context.Context, tabs.Request) tabs.Answer
+		if w.Tabs != nil {
+			browse = func(ctx context.Context, r tabs.Request) tabs.Answer { return w.Tabs(ctx, id, r) }
+		}
 		g = guest.New(guest.Config{
 			ID: id, Tool: w.Tool, Image: w.Image, Cache: w.Cache, Folder: w.folder(id), Home: home, Mac: &w.mac,
 			Changed: func(s guest.Status) {
@@ -274,6 +281,7 @@ func (w *Workspaces) Guest(id string) (*guest.Guest, error) {
 			Need: func(ctx context.Context, sources []string, project string) error {
 				return w.need(ctx, id, sources, project)
 			},
+			Tabs: browse,
 		}, w.list[w.index(id)].Net)
 		w.guests[id] = g
 	}

@@ -848,10 +848,11 @@ let active = null;
 const here = (tab) => tab.w === spot() && tab.project === spot().project;
 const usable = () => onMac || running(); // whether a shell can start
 
-function addTab(tab, name, symbol) {
-  tab.w = spot();
-  tab.project = tab.w.project;
+function addTab(tab, name, symbol, w = spot(), project = w.project) {
+  tab.w = w;
+  tab.project = project;
   tab.chip = element("div", "tab");
+  tab.chip.hidden = !here(tab);
   const pick = element("button", "pick");
   tab.label = element("span", "", name);
   pick.append(icon(symbol), tab.label);
@@ -1110,7 +1111,7 @@ addEventListener("pointerdown", (event) => { if (!event.target.closest("#menu, #
 let browsers = 0;
 let placed = 0;
 
-function nativeView(tab, hole, place, address, visible = () => true, width = () => 0) {
+function nativeView(tab, hole, place, address, visible = () => true, width = () => 0, wish = null) {
   const id = ++browsers;
   const view = {
     id, page: {}, trouble: "",
@@ -1141,8 +1142,9 @@ function nativeView(tab, hole, place, address, visible = () => true, width = () 
     reload: () => { if (view.page.url) view.run("Do", id, "reload"); },
     end: () => { clearInterval(timer); browser("Close", id).catch(() => {}); },
   };
-  const timer = setInterval(() => { if (active === tab) view.update(); }, 500);
-  view.opened = view.run("Open", place, id, address).then(() => { if (!tabs.includes(tab)) browser("Close", id).catch(() => {}); }); // closed while it opened
+  const timer = setInterval(() => { if (active === tab || wish) view.update(); }, 500);
+  const opening = wish ? view.run("OpenWish", wish.number, id) : view.run("Open", place, id, address);
+  view.opened = opening.then(() => { if (!tabs.includes(tab)) browser("Close", id).catch(() => {}); }); // closed while it opened
   return view;
 }
 
@@ -1155,19 +1157,23 @@ function remember(address) {
 const drawAddresses = () => $("addresses").replaceChildren(...addresses().map((a) => new Option("", a)));
 drawAddresses();
 
-async function openBrowser(address = "") {
+// A wish is that of a program in a workspace. Its tab stays behind the one in use.
+async function openBrowser(address = "", wish = null) {
   // Pages go through the network of a workspace, or of the other computer.
-  if (onMac ? !onMac.host : !running()) return;
-  view("desk");
+  if (!wish && (onMac ? !onMac.host : !running())) return;
+  if (!wish) view("desk");
   const box = $("browser").content.firstElementChild.cloneNode(true);
   const get = (selector) => box.querySelector(selector);
   const bar = get(".bar");
   const finder = get(".finder");
   bar.address.value = address;
   const tab = { box };
-  addTab(tab, "Browser", "globe");
+  if (wish) addTab(tab, "Browser", "globe", wish.w, wish.project);
+  else addTab(tab, "Browser", "globe");
   let narrow = false;
-  const native = nativeView(tab, get(".page"), tab.w.id, address, undefined, () => (narrow ? 390 : 0));
+  const native = nativeView(tab, get(".page"), tab.w.id, address, undefined, () => (narrow ? 390 : 0), wish);
+  tab.browser = native.id;
+  if (wish) get(".via").title = "A program in the workspace opened this tab. It can read all that the tab shows, also what you sign in to here.";
   const { id, run } = native;
   const draw = native.draw = () => {
     const { page, trouble } = native;
@@ -1179,7 +1185,7 @@ async function openBrowser(address = "") {
     get(".reload use").setAttribute("href", page.loading ? "#i-close" : "#i-reload");
     get(".reload").title = page.loading ? "Stop" : "Reload";
     get(".reload").setAttribute("aria-label", get(".reload").title);
-    get(".via").textContent = page.file ? "File" : `via ${macOf(tab.w)}`;
+    get(".via").textContent = wish ? "Workspace can read this" : page.file ? "File" : `via ${macOf(tab.w)}`;
     tab.label.textContent = page.title || page.file?.split("/").pop() || "Browser";
     tab.pick.title = page.title || "";
     if (document.activeElement !== bar.address && page.url && !trouble) bar.address.value = page.file || page.url;
@@ -1263,9 +1269,16 @@ async function openBrowser(address = "") {
   tab.end = () => { clearInterval(looking); clearTimeout(telling); native.end(); };
   tab.reload = native.reload;
   tab.address = () => bar.address.focus();
-  select(tab);
+  if (!wish) select(tab);
   await native.opened;
 }
+
+// The command browser in a workspace.
+Events.On("browser-wish", ({ data }) => {
+  const w = workspaces.find((o) => o.id === data.workspace);
+  if (w) openBrowser(data.address, { number: data.number, w, project: w.projects.some((p) => p.name === data.project) ? data.project : "" });
+});
+Events.On("browser-closed", ({ data }) => { const tab = tabs.find((t) => t.browser === data); if (tab) closeTab(tab); });
 
 // browse opens an address of a terminal or a file: in a tab, over the network of
 // its workspace, or for a Mac itself in the user's own browser.

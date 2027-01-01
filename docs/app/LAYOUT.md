@@ -83,12 +83,13 @@ app/internal/          one package for each part:
   command              answers the command line tool
   keychain, cocoa, applog   passwords, calls to macOS, the log
 cmd/go-workspace       the helper, also usable as a command line tool
-cmd/go-workspace-guest the helper in the guest: SSH agent, proxy, routes, state of add-ons
+cmd/go-workspace-guest the helper in the guest: SSH agent, browser tabs, proxy, routes, state of add-ons
 Dockerfile, apk.list   what is in linux/image.tar
 cmd/mkimage            makes the small image that builds it
 cmd/screenshots        takes the pictures in docs/images
 guest/addon            installs and runs Docker, k3s and the registry
-internal/              network rules, routes, the phone link, the SSH agent
+guest/browser          the command browser
+internal/              network rules, routes, the phone link, the SSH agent, browser tabs for programs
 linux/                 all parts of the Linux image
 docs/                  this folder; README.md lists it
 build/go-workspace.app the result of `task app`
